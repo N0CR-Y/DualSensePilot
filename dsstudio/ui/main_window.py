@@ -14,6 +14,7 @@ from .pages.rumble import RumblePage
 from .pages.settings import SettingsPage
 from .pages.status import StatusPage
 from .pages.triggers import TriggersPage
+from .updates import UpdateController
 from .widgets import StatusStrip, make_app_icon
 
 
@@ -138,6 +139,13 @@ class MainWindow(QMainWindow):
         for _, page in self.pages:
             page.refresh()
         self._on_profile_changed(service.profile.name)
+
+        # --- güncellemeler
+        self.updates = UpdateController(self, service.store)
+        for _, page in self.pages:
+            if isinstance(page, SettingsPage):
+                page.attach_updates(self.updates)
+        self.updates.check_on_startup()
 
     # ------------------------------------------------------------------
     def _live(self):

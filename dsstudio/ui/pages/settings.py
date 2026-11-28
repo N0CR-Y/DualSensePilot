@@ -50,6 +50,27 @@ class SettingsPage(PageBase):
         gen.add_layout(row)
         self.content.addWidget(gen)
 
+        upd = Card("Güncellemeler")
+        self.cb_updates = QCheckBox("Açılışta yeni sürümü denetle")
+        self.cb_updates.setChecked(s.check_updates)
+        self.cb_updates.toggled.connect(lambda on: self._set("check_updates", on))
+        upd.add(self.cb_updates)
+        urow = QHBoxLayout()
+        self.btn_check = QPushButton("Şimdi denetle")
+        self.btn_check.setEnabled(False)
+        urow.addWidget(self.btn_check)
+        self.lbl_update = QLabel(f"Kurulu sürüm: v{__version__}")
+        self.lbl_update.setObjectName("muted")
+        urow.addWidget(self.lbl_update, 1)
+        upd.add_layout(urow)
+        unote = QLabel("Denetim yalnızca GitHub'daki sürümler sayfasına bakar; kişisel veri gönderilmez. "
+                       "Güncelleme indirilince SHA-256 özeti doğrulanır, sonra kurulur ve uygulama "
+                       "yeniden açılır.")
+        unote.setObjectName("muted")
+        unote.setWordWrap(True)
+        upd.add(unote)
+        self.content.addWidget(upd)
+
         info = Card("Hakkında")
         try:
             import PySide6
@@ -60,7 +81,8 @@ class SettingsPage(PageBase):
                      f"Python {sys.version.split()[0]} · PySide6 {qt}\n"
                      f"Ayar klasörü: {APP_DIR}\n\n"
                      "Protokol referansları: Linux hid-playstation, pydualsense, DS4Windows, Nielk1 TriggerEffectGenerator (MIT).\n"
-                     "Kol Windows'a olduğu gibi görünür; sanal kol/sürücü kullanılmaz.")
+                     "Kol Windows'a olduğu gibi görünür; sanal kol/sürücü kullanılmaz.\n"
+                     "İnternet yalnızca güncelleme denetimi için kullanılır (kapatılabilir).")
         txt.setObjectName("muted")
         txt.setWordWrap(True)
         info.add(txt)
@@ -74,6 +96,11 @@ class SettingsPage(PageBase):
         logc.add(self.log)
         self.content.addWidget(logc)
         self.service.log_message.connect(self.append_log)
+
+    def attach_updates(self, updates):
+        self.btn_check.setEnabled(True)
+        self.btn_check.clicked.connect(lambda: updates.check(silent=False))
+        updates.status.connect(lambda t: self.lbl_update.setText(f"Kurulu sürüm: v{__version__} · {t}"))
 
     def append_log(self, msg: str):
         from datetime import datetime

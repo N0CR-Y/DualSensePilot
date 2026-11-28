@@ -10,6 +10,7 @@ PS5 DualSense kolunu Windows'ta özelleştirmek için DualSenseX / DSX benzeri, 
 1. [**Releases**](../../releases/latest) sayfasından `DualSensePilot_Setup.exe` dosyasını indir.
 2. Çalıştır. Sihirbaz sana **kurulum klasörünü seçtirir** (varsayılan `C:\Program Files\DualSensePilot`). "Yalnızca benim için" seçersen yönetici izni de istemez.
 3. Kurulum bitince uygulamayı başlat, kolu USB ile tak ya da Bluetooth ile eşleştir. Hepsi bu.
+4. Sonraki sürümler uygulamanın içinden gelir (v1.0.3 ve sonrası): yeni sürüm çıkınca "Şimdi güncelle" demen yeterli.
 
 > Windows "Bilinmeyen yayıncı / SmartScreen" uyarısı gösterebilir: kurulum dosyası dijital olarak **imzalı değil** (kod imzalama sertifikası ücretli). Kaynak kodun tamamı bu depoda; aşağıdaki "Kurmadan önce incele" bölümünden neyi kurduğunu doğrulayabilirsin.
 
@@ -27,9 +28,9 @@ PS5 DualSense kolunu Windows'ta özelleştirmek için DualSenseX / DSX benzeri, 
 |---|---|
 | **Ne yüklenir?** | Yalnızca uygulamanın kendisi ([PyInstaller](https://pyinstaller.org) ile paketlenmiş bu depodaki kod). Sürücü, servis ya da arka plan hizmeti yok. |
 | **Neden yönetici izni (UAC)?** | Yalnızca `Program Files` altına kurmak için. Kurulumun başında "Yalnızca benim için" seçersen hiç istemez. |
-| **İnternet kullanır mı?** | **Hayır.** Kodda ağ bağlantısı yok (`import requests/urllib/socket` yok), telemetri yok, güncelleme denetimi yok. |
+| **İnternet kullanır mı?** | **Yalnızca güncelleme denetimi için.** Açılışta GitHub'ın herkese açık API'sinden son sürümü okur (`api.github.com`); kişisel veri ya da telemetri göndermez. Ayarlar → "Açılışta yeni sürümü denetle" kapatılırsa hiç bağlanmaz. Ağ kodunun tamamı [`dsstudio/core/updater.py`](dsstudio/core/updater.py) içinde. |
 | **Ne okur/yazar?** | Kolla USB/Bluetooth HID üzerinden konuşur. Ayarlarını `%APPDATA%\DualSensePilot` altına yazar. Başka bir yere dokunmaz. |
-| **Başka program çalıştırır mı?** | Yalnızca Windows'un `tasklist` komutunu (çalışan exe adlarını listelemek için, profil eklerken). Oyuna özel profil için ön plandaki pencerenin exe **adına** bakar; hiçbir yere göndermez. |
+| **Başka program çalıştırır mı?** | Windows'un `tasklist` komutunu (çalışan exe adlarını listelemek için, profil eklerken). Oyuna özel profil için ön plandaki pencerenin exe **adına** bakar; hiçbir yere göndermez. Güncellemeyi onaylarsan indirilen ve SHA-256'sı doğrulanan kurulum dosyasını çalıştırır. |
 | **Kaldırma** | Ayarlar → Uygulamalar → DualSensePilot. Geride sürücü kalmaz. |
 
 **Kurulum dosyasını doğrula:** indirdikten sonra PowerShell'de
@@ -57,6 +58,7 @@ Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256
 | **LED'ler** | 5 oyuncu LED'i tek tek, fade seçeneği; mikrofon LED'i (kapalı/açık/yanıp sönen) ve mikrofon susturma. |
 | **Titreşim** | Motor testi. Uygulama motorlara yalnızca test sırasında dokunur, oyunun titreşimini ezmez. Yeni yazılımlı kollarda gelişmiş titreşim otomatik. |
 | **Profiller** | Sınırsız profil; oyun exe'sine bağlayınca oyun öne geçtiğinde otomatik uygulanır. Sistem tepsisinden hızlı seçim. |
+| **Güncelleme** | Yeni sürüm çıkınca haber verir; onaylarsan indirir, SHA-256 ile doğrular, kurar ve yeniden açar. Profiller korunur. Ayarlar'dan kapatılabilir. |
 | **Durum** | Pil, şarj, yazılım sürümü, MAC, rapor hızı, canlı tuş/çubuk/tetik/jiroskop/dokunmatik yüzey görünümü. |
 
 USB ve Bluetooth bağlantılarının ikisi de desteklenir (Bluetooth'ta CRC'li tam rapor modu kullanılır).
@@ -118,6 +120,7 @@ dsstudio/
   core/device.py     hidapi ile cihaz bulma, okuma iş parçacığı, yazılım/MAC bilgisi
   core/service.py    Tüm parçaları birleştiren Qt servisi (16 ms çıkış, oto-profil)
   core/profiles.py   Profil/ayar JSON deposu  (%APPDATA%\DualSensePilot)
+  core/updater.py    Güncelleme denetimi, indirme ve SHA-256 doğrulama (tek ağ kodu)
   ui/                PySide6 arayüz (sayfalar, tema, bileşenler, tepsi)
 ```
 

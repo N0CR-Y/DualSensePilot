@@ -1,6 +1,6 @@
 ; DualSensePilot kurulum sihirbazi (Inno Setup 6)
 #define AppName "DualSensePilot"
-#define AppVersion "1.0.2"
+#define AppVersion "1.0.3"
 #define AppExe "DualSensePilot.exe"
 
 [Setup]
@@ -50,8 +50,16 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DualSensePilot"; ValueData: """{app}\{#AppExe}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{#AppName} uygulamasını başlat"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{#AppName} uygulamasını başlat"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Uygulama içi güncelleme sessiz kurar ve /RELAUNCH=1 verir: bitince uygulamayı yeniden aç
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: IsUpdateRelaunch
 
 [UninstallRun]
 ; Calisan uygulamayi kapat
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "KillApp"
+
+[Code]
+function IsUpdateRelaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

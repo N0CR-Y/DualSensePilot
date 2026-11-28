@@ -107,6 +107,8 @@ class Settings:
     minimize_to_tray: bool = True
     lightbar_off_when_idle: bool = False
     window_geometry: str = ""
+    check_updates: bool = True
+    skipped_version: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
