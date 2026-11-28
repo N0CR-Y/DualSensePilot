@@ -99,6 +99,9 @@ QPushButton#primary {{
     font-weight: 700;
 }}
 QPushButton#primary:hover {{ background: {ACCENT_HI}; }}
+QPushButton#primary:disabled {{
+    color: #6a74a3; background: rgba(255, 255, 255, 4%); border: 1px solid rgba(255, 255, 255, 8%);
+}}
 QPushButton#danger {{
     background: rgba(255, 92, 92, 18%); border: 1px solid rgba(255, 92, 92, 40%); color: #ff9a9a;
 }}

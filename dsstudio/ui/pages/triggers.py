@@ -1,13 +1,30 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+from PySide6.QtGui import QStandardItemModel
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton,
                                QVBoxLayout, QWidget, QGridLayout)
 
 from ...core import triggers as T
 from ...core.profiles import TriggerConfig
 from ..widgets import Card, LabeledSlider
 from .base import PageBase
+
+
+def _add_header(combo: QComboBox, text: str):
+    """Seçilemeyen grup başlığı ekler."""
+    combo.addItem(f"— {text} —", None)
+    model = combo.model()
+    if isinstance(model, QStandardItemModel):
+        model.item(combo.count() - 1).setEnabled(False)
+
+
+def _describe(mode: str, params: dict) -> str:
+    for name, m, p in T.PRESETS:
+        if m == mode and p == params:
+            return name
+    spec = T.MODES.get(mode)
+    return spec.label if spec else mode
 
 
 class TriggerPanel(Card):
@@ -25,9 +42,12 @@ class TriggerPanel(Card):
         top = QHBoxLayout()
         top.addWidget(QLabel("Hazır ayar"))
         self.cb_preset = QComboBox()
-        self.cb_preset.addItem("Seç…")
-        for name, _, _ in T.PRESETS:
-            self.cb_preset.addItem(name)
+        self.cb_preset.setMaxVisibleItems(20)
+        self.cb_preset.addItem("Seç…", None)
+        for group, items in T.PRESET_GROUPS:
+            _add_header(self.cb_preset, group)
+            for name, mode, params in items:
+                self.cb_preset.addItem(name, (mode, params))
         self.cb_preset.currentIndexChanged.connect(self._preset_selected)
         top.addWidget(self.cb_preset, 1)
         self.add_layout(top)
@@ -99,9 +119,10 @@ class TriggerPanel(Card):
         self._emit()
 
     def _preset_selected(self, idx):
-        if self._loading or idx <= 0:
+        data = self.cb_preset.itemData(idx)
+        if self._loading or not data:
             return
-        name, mode, params = T.PRESETS[idx - 1]
+        mode, params = data
         self._loading = True
         self.mode = mode
         self.params = dict(params)
@@ -176,6 +197,40 @@ class TriggersPage(PageBase):
                 "Değişiklikler anında kola uygulanır; kalıcı olması için profili kaydet.")
 
     def build(self):
+        game = Card("Oyuna göre hazır ayar")
+        grow = QHBoxLayout()
+        grow.addWidget(QLabel("Oyun"))
+        self.cb_game = QComboBox()
+        self.cb_game.setMaxVisibleItems(20)
+        self.cb_game.addItem("Oyun seç…", None)
+        genres: list[str] = []
+        for gp in T.GAME_PRESETS:
+            if gp.genre not in genres:
+                genres.append(gp.genre)
+        for genre in genres:
+            _add_header(self.cb_game, genre)
+            for i, gp in enumerate(T.GAME_PRESETS):
+                if gp.genre == genre:
+                    self.cb_game.addItem(gp.name, i)
+        self.cb_game.currentIndexChanged.connect(self._game_selected)
+        grow.addWidget(self.cb_game, 1)
+        self.btn_game_apply = QPushButton("İki tetiğe uygula")
+        self.btn_game_apply.setObjectName("primary")
+        self.btn_game_apply.clicked.connect(self._game_apply)
+        grow.addWidget(self.btn_game_apply)
+        self.btn_game_profile = QPushButton("Oyun profili oluştur")
+        self.btn_game_profile.setToolTip("Bu ayarlarla, oyunun exe'sine bağlı bir profil kaydeder. "
+                                         "Oyun öne geçince profil otomatik etkinleşir.")
+        self.btn_game_profile.clicked.connect(self._game_profile)
+        grow.addWidget(self.btn_game_profile)
+        game.add_layout(grow)
+        self.lbl_game = QLabel("")
+        self.lbl_game.setObjectName("muted")
+        self.lbl_game.setWordWrap(True)
+        game.add(self.lbl_game)
+        self.content.addWidget(game)
+        self._game_selected(0)
+
         row = QHBoxLayout()
         row.setSpacing(14)
         self.left = TriggerPanel("L2 (Sol tetik)")
@@ -189,11 +244,67 @@ class TriggersPage(PageBase):
         self.content.addLayout(row)
 
         info = QLabel("İpucu: Konum değerleri 0-9 arasında tetik yolunu temsil eder (0 = en üst). "
-                      "Kuvvet 0-8 arasıdır. Oyun kendi efektlerini gönderirse (DualSense destekli oyunlar, USB) "
-                      "bu ayarlar oyunun ayarlarıyla çakışabilir.")
+                      "Kuvvet 0-8 arasıdır. Oyun kendi tetik efektlerini gönderiyorsa (ör. Sony'nin PC "
+                      "oyunları, Cyberpunk 2077) oyunun efektleri geçerli olur; oyun ön ayarları en çok "
+                      "tetik desteği olmayan oyunlarda işe yarar.")
         info.setObjectName("muted")
         info.setWordWrap(True)
         self.content.addWidget(info)
+
+    # -- oyun ön ayarları ------------------------------------------------
+    def _current_game(self) -> T.GamePreset | None:
+        i = self.cb_game.currentData()
+        return T.GAME_PRESETS[i] if isinstance(i, int) else None
+
+    def _game_selected(self, _idx):
+        gp = self._current_game()
+        self.btn_game_apply.setEnabled(gp is not None)
+        self.btn_game_profile.setEnabled(gp is not None)
+        if gp is None:
+            self.lbl_game.setText(f"{len(T.GAME_PRESETS)} oyun için önerilen L2/R2 ayarı. "
+                                  "Seçtiğin ayarları aşağıdan ince ayar yapabilirsin.")
+            return
+        txt = (f"L2: {_describe(*gp.left)}   ·   R2: {_describe(*gp.right)}\n{gp.note}")
+        if gp.exe_names:
+            txt += f"\nExe: {', '.join(gp.exe_names)}"
+        self.lbl_game.setText(txt)
+
+    def _game_apply(self):
+        gp = self._current_game()
+        if gp is None:
+            return
+        for side, (mode, params) in (("left", gp.left), ("right", gp.right)):
+            self.service.set_trigger(side, mode, dict(params))
+        self.refresh()
+        self.window().statusBar().showMessage(f"Uygulandı: {gp.name}", 3000)
+
+    def _game_profile(self):
+        gp = self._current_game()
+        if gp is None:
+            return
+        store = self.service.store
+        existing = store.get(gp.name)
+        if existing is not None:
+            r = QMessageBox.question(self, "Oyun profili",
+                                     f"'{gp.name}' profili zaten var. Tetik ayarları güncellensin mi?")
+            if r != QMessageBox.Yes:
+                return
+            p = existing.clone()
+        else:
+            p = self.service.profile.clone()
+            p.name = gp.name
+            p.exe_names = []
+        p.left_trigger = TriggerConfig(gp.left[0], dict(gp.left[1]))
+        p.right_trigger = TriggerConfig(gp.right[0], dict(gp.right[1]))
+        for exe in gp.exe_names:
+            if exe.lower() not in (e.lower() for e in p.exe_names):
+                p.exe_names.append(exe)
+        store.save_profile(p)
+        self.service.apply_profile(p.clone())
+        msg = f"Profil kaydedildi: {gp.name}"
+        if not gp.exe_names:
+            msg += " (exe'yi Profiller sayfasından ekle)"
+        self.window().statusBar().showMessage(msg, 5000)
 
     def refresh(self):
         p = self.profile

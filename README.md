@@ -52,7 +52,7 @@ Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256
 
 | Özellik | Açıklama |
 |---|---|
-| **Adaptif tetikler** | L2/R2 için 14 efekt modu: direnç, silah tetiği, titreşim, yay, dörtnala, makine, bölgesel efektler ve ham bayt modu. Hazır ayarlar (tabanca, otomatik silah, gaz/fren pedalı…). |
+| **Adaptif tetikler** | L2/R2 için 14 efekt modu: direnç, silah tetiği, titreşim, yay, dörtnala, makine, bölgesel efektler ve ham bayt modu. Gruplu 46 hazır ayar (silahlar, araçlar, dokular) ve **28 oyun için önerilen L2/R2 ayarı**; tek tıkla oyunun exe'sine bağlı profil. |
 | **Işık çubuğu** | Sabit renk, pil seviyesine göre renk, gökkuşağı ya da kapalı. 3 parlaklık kademesi. |
 | **LED'ler** | 5 oyuncu LED'i tek tek, fade seçeneği; mikrofon LED'i (kapalı/açık/yanıp sönen) ve mikrofon susturma. |
 | **Titreşim** | Motor testi. Uygulama motorlara yalnızca test sırasında dokunur, oyunun titreşimini ezmez. Yeni yazılımlı kollarda gelişmiş titreşim otomatik. |
@@ -67,9 +67,25 @@ USB ve Bluetooth bağlantılarının ikisi de desteklenir (Bluetooth'ta CRC'li t
 2. Uygulama kolu otomatik bulur; sol üstte "Bağlı" yazar.
 3. **Işık ve LED**, **Adaptif tetikler**, **Titreşim** sayfalarındaki her değişiklik anında kola gider.
 4. Beğendiğin ayarları **Profiller → Mevcut ayarları kaydet** ile kaydet.
-5. Oyuna özel profil: Profiller sayfasında profili seç → "Çalışan uygulamadan ekle" → oyunun exe'sini seç → "Ön plandaki uygulamaya göre profili otomatik değiştir" işaretle.
+5. Oyuna özel profil: listede olan oyunlar için **Adaptif tetikler → Oyun profili oluştur** yeterli. Diğerleri için Profiller sayfasında profili seç → "Çalışan uygulamadan ekle" → oyunun exe'sini seç → "Ön plandaki uygulamaya göre profili otomatik değiştir" işaretle.
 
 Kapatınca uygulama sistem tepsisinde çalışmaya devam eder (Ayarlar'dan değiştirilebilir). "Windows ile başlat" seçeneği de Ayarlar'da.
+
+## Oyuna göre tetik ayarları
+
+**Adaptif tetikler** sayfasının üstünde bir oyun seç:
+
+- **İki tetiğe uygula**: önerilen L2 ve R2 efektini hemen kola gönderir; altta ince ayar yapabilirsin.
+- **Oyun profili oluştur**: bu ayarlarla oyunun adını taşıyan bir profil kaydeder ve oyunun exe'sini bağlar. Oyun öne geçince profil otomatik etkinleşir.
+
+| Tür | Oyunlar |
+|---|---|
+| Yarış | Forza Horizon 5, Forza Horizon 6, Forza Motorsport, Assetto Corsa Competizione, Assetto Corsa, BeamNG.drive, Need for Speed Unbound, Euro Truck Simulator 2, American Truck Simulator, Rocket League |
+| Nişancı | Call of Duty (BO6 / BO7 / Warzone), Battlefield 6, Battlefield 2042, Apex Legends, Fortnite, Overwatch 2, PUBG: Battlegrounds, Destiny 2, Helldivers 2 |
+| Aksiyon | GTA V, Red Dead Redemption 2, Elden Ring, Elden Ring Nightreign, Black Myth: Wukong, Monster Hunter Wilds, Skyrim (yay odaklı), Kingdom Come: Deliverance II |
+| Spor | EA SPORTS FC 25 / 26 |
+
+Ayarlar türe göre seçildi: yarış oyunlarında fren derine bastıkça sertleşir, gaz hafif kalır. Rekabetçi nişancılarda tetik tıkı kısa ve hafiftir, tepki süreni uzatmaz. Aksiyon oyunlarında ağır silah, güçlü saldırı ve yay hissi daha belirgindir. Bu oyunların çoğu PC'de kendi tetik efektini göndermez; gönderen oyunlarda oyunun efekti geçerli olur.
 
 ## Oyunun kendi tetik efektleriyle birlikte
 

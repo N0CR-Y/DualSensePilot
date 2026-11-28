@@ -329,22 +329,192 @@ def build_effect(mode: str, params: dict) -> bytes:
         return off()
 
 
-# Hazır ayarlar: (ad, mod, parametreler)
-PRESETS: list[tuple[str, str, dict]] = [
-    ("Normal", "off", {}),
-    ("Yumuşak direnç", "feedback", {"position": 0, "strength": 2}),
-    ("Orta direnç", "feedback", {"position": 0, "strength": 5}),
-    ("Sert direnç", "feedback", {"position": 0, "strength": 8}),
-    ("Yarı yolda direnç", "feedback", {"position": 5, "strength": 8}),
-    ("Rampa (artan)", "slope", {"start": 0, "end": 9, "start_strength": 1, "end_strength": 8}),
-    ("Tabanca", "weapon", {"start": 2, "end": 5, "strength": 8}),
-    ("Tetik stop (kısa)", "weapon", {"start": 3, "end": 4, "strength": 8}),
-    ("Pompalı", "weapon", {"start": 4, "end": 8, "strength": 8}),
-    ("Otomatik silah", "vibration", {"position": 2, "amplitude": 6, "frequency": 35}),
-    ("Ağır makineli", "vibration", {"position": 1, "amplitude": 8, "frequency": 20}),
-    ("Yay", "bow", {"start": 1, "end": 6, "strength": 6, "snap_force": 6}),
-    ("Dörtnala", "galloping", {"start": 0, "end": 9, "first_foot": 2, "second_foot": 4, "frequency": 8}),
-    ("Makine", "machine", {"start": 1, "end": 9, "amp_a": 7, "amp_b": 2, "frequency": 40, "period": 5}),
-    ("Gaz pedalı (araba)", "slope", {"start": 0, "end": 9, "start_strength": 2, "end_strength": 5}),
-    ("Fren (araba)", "feedback", {"position": 3, "strength": 7}),
+# ---------------------------------------------------------------------------
+# Hazır ayarlar
+# ---------------------------------------------------------------------------
+# Tek tetik için genel efektler, gruplu: (grup, [(ad, mod, parametreler), ...])
+PRESET_GROUPS: list[tuple[str, list[tuple[str, str, dict]]]] = [
+    ("Genel", [
+        ("Normal (efekt yok)", "off", {}),
+        ("Hafif direnç", "feedback", {"position": 0, "strength": 2}),
+        ("Orta direnç", "feedback", {"position": 0, "strength": 5}),
+        ("Sert direnç", "feedback", {"position": 0, "strength": 8}),
+        ("Yarı yolda direnç", "feedback", {"position": 5, "strength": 8}),
+        ("Sona yakın direnç", "feedback", {"position": 7, "strength": 6}),
+        ("Tam basış tıkı (sonda)", "weapon", {"start": 6, "end": 8, "strength": 8}),
+        ("Yanlış basma koruması", "weapon", {"start": 2, "end": 3, "strength": 4}),
+        ("Rampa (artan)", "slope", {"start": 0, "end": 9, "start_strength": 1, "end_strength": 8}),
+        ("Rampa (azalan)", "slope", {"start": 0, "end": 9, "start_strength": 8, "end_strength": 1}),
+        ("Kademeli (merdiven)", "multi_feedback", {"zones": [1, 1, 3, 3, 5, 5, 7, 7, 8, 8]}),
+        ("İki kademe (yarım / tam)", "multi_feedback", {"zones": [0, 0, 0, 4, 4, 0, 0, 8, 8, 8]}),
+    ]),
+    ("Silahlar", [
+        ("Tabanca", "weapon", {"start": 2, "end": 5, "strength": 8}),
+        ("Tabanca (hafif)", "weapon", {"start": 2, "end": 4, "strength": 4}),
+        ("Revolver (ağır horoz)", "weapon", {"start": 3, "end": 7, "strength": 8}),
+        ("Yarı otomatik tüfek", "weapon", {"start": 3, "end": 5, "strength": 6}),
+        ("Keskin nişancı (sert tık)", "weapon", {"start": 4, "end": 6, "strength": 8}),
+        ("Pompalı", "weapon", {"start": 4, "end": 8, "strength": 8}),
+        ("Tetik stop (kısa)", "weapon", {"start": 3, "end": 4, "strength": 8}),
+        ("Otomatik tüfek", "vibration", {"position": 2, "amplitude": 6, "frequency": 35}),
+        ("SMG (hızlı)", "vibration", {"position": 2, "amplitude": 5, "frequency": 50}),
+        ("Ağır makineli", "vibration", {"position": 1, "amplitude": 8, "frequency": 20}),
+        ("Minigun", "machine", {"start": 1, "end": 9, "amp_a": 7, "amp_b": 4, "frequency": 60, "period": 2}),
+        ("Lazer / enerji silahı", "vibration", {"position": 1, "amplitude": 3, "frequency": 120}),
+        ("Alev silahı", "multi_vibration", {"frequency": 90, "zones": [0, 2, 3, 3, 4, 4, 5, 5, 6, 6]}),
+        ("Tutukluk / boş şarjör", "feedback", {"position": 1, "strength": 8}),
+        ("Nişan alma (L2)", "feedback", {"position": 2, "strength": 3}),
+        ("Yay", "bow", {"start": 1, "end": 6, "strength": 6, "snap_force": 6}),
+        ("Uzun yay (tam germe)", "bow", {"start": 0, "end": 8, "strength": 7, "snap_force": 8}),
+        ("Arbalet", "bow", {"start": 2, "end": 5, "strength": 8, "snap_force": 8}),
+    ]),
+    ("Araçlar", [
+        ("Gaz pedalı", "slope", {"start": 0, "end": 9, "start_strength": 2, "end_strength": 5}),
+        ("Gaz pedalı (hafif)", "slope", {"start": 1, "end": 9, "start_strength": 1, "end_strength": 3}),
+        ("Fren", "feedback", {"position": 3, "strength": 7}),
+        ("Fren (progresif, sim)", "slope", {"start": 1, "end": 8, "start_strength": 2, "end_strength": 8}),
+        ("Fren + ABS titreşimi", "multi_vibration", {"frequency": 18, "zones": [0, 0, 0, 0, 0, 3, 5, 6, 7, 8]}),
+        ("Motor titreşimi (gaz)", "machine", {"start": 2, "end": 9, "amp_a": 3, "amp_b": 1, "frequency": 30, "period": 3}),
+        ("Kamyon freni", "slope", {"start": 0, "end": 9, "start_strength": 4, "end_strength": 8}),
+        ("El freni / drift", "weapon", {"start": 4, "end": 6, "strength": 6}),
+        ("Motosiklet gazı", "slope", {"start": 0, "end": 7, "start_strength": 1, "end_strength": 4}),
+    ]),
+    ("Doku ve efekt", [
+        ("Dörtnala", "galloping", {"start": 0, "end": 9, "first_foot": 2, "second_foot": 4, "frequency": 8}),
+        ("Kalp atışı", "galloping", {"start": 0, "end": 9, "first_foot": 1, "second_foot": 3, "frequency": 2}),
+        ("Makine", "machine", {"start": 1, "end": 9, "amp_a": 7, "amp_b": 2, "frequency": 40, "period": 5}),
+        ("Matkap / testere", "vibration", {"position": 1, "amplitude": 7, "frequency": 70}),
+        ("Kum / çakıl", "multi_vibration", {"frequency": 45, "zones": [2, 2, 3, 3, 3, 4, 4, 4, 5, 5]}),
+        ("Çamur / su (ağır)", "slope", {"start": 0, "end": 9, "start_strength": 3, "end_strength": 6}),
+        ("Yay gerginliği (zıplama)", "slope", {"start": 0, "end": 6, "start_strength": 1, "end_strength": 8}),
+    ]),
+]
+
+# Düz liste (geriye dönük uyumluluk)
+PRESETS: list[tuple[str, str, dict]] = [item for _, items in PRESET_GROUPS for item in items]
+
+
+@dataclass
+class GamePreset:
+    """Bir oyun için L2 + R2 önerisi. exe_names oto-profil geçişi içindir."""
+    name: str
+    genre: str
+    left: tuple[str, dict]
+    right: tuple[str, dict]
+    note: str = ""
+    exe_names: list[str] = field(default_factory=list)
+
+
+def _g(name, genre, left, right, note="", exe=()):
+    return GamePreset(name, genre, left, right, note, list(exe))
+
+
+_GAS = ("slope", {"start": 0, "end": 9, "start_strength": 2, "end_strength": 5})
+_GAS_LIGHT = ("slope", {"start": 1, "end": 9, "start_strength": 1, "end_strength": 3})
+_BRAKE_SIM = ("slope", {"start": 1, "end": 8, "start_strength": 2, "end_strength": 8})
+_BRAKE_ARCADE = ("feedback", {"position": 3, "strength": 6})
+_AIM = ("feedback", {"position": 2, "strength": 3})
+_AIM_LIGHT = ("feedback", {"position": 2, "strength": 2})
+
+# Oyuna göre öneriler. Çoğu, oyunun kendisi PC'de adaptif tetik göndermeyen
+# popüler oyunlar içindir; oyun kendi efektini gönderiyorsa onunki geçerli olur.
+GAME_PRESETS: list[GamePreset] = [
+    # -- Yarış ----------------------------------------------------------------
+    _g("Forza Horizon 5", "Yarış", _BRAKE_SIM, _GAS,
+       "Fren derine bastıkça sertleşir, gaz hafif rampa. Arcade sürüş için dengeli.",
+       ["ForzaHorizon5.exe"]),
+    _g("Forza Horizon 6", "Yarış", _BRAKE_SIM, _GAS,
+       "Forza Horizon 5 ile aynı denge; exe adını Profiller'den ekleyebilirsin."),
+    _g("Forza Motorsport", "Yarış",
+       ("slope", {"start": 1, "end": 8, "start_strength": 3, "end_strength": 8}), _GAS_LIGHT,
+       "Simülasyona yakın: frende geniş ve sert rampa, gazda hassas kontrol için hafif direnç.",
+       ["forza_gaming.desktop.x64_release_final.exe"]),
+    _g("Assetto Corsa Competizione", "Yarış",
+       ("multi_feedback", {"zones": [0, 2, 3, 4, 5, 6, 7, 8, 8, 8]}), _GAS_LIGHT,
+       "Sim fren: kilitlenme noktasına yaklaştıkça direnç tavana çıkar. Gaz hafif, trail-braking kolay.",
+       ["AC2-Win64-Shipping.exe"]),
+    _g("Assetto Corsa", "Yarış",
+       ("multi_feedback", {"zones": [0, 2, 3, 4, 5, 6, 7, 8, 8, 8]}), _GAS_LIGHT,
+       "ACC ile aynı sim ayarı.", ["acs.exe"]),
+    _g("BeamNG.drive", "Yarış", _BRAKE_SIM,
+       ("machine", {"start": 2, "end": 9, "amp_a": 3, "amp_b": 1, "frequency": 30, "period": 3}),
+       "Gazda hafif motor titreşimi, frende progresif direnç.", ["BeamNG.drive.x64.exe"]),
+    _g("Need for Speed Unbound", "Yarış", _BRAKE_ARCADE,
+       ("slope", {"start": 0, "end": 9, "start_strength": 1, "end_strength": 4}),
+       "Arcade: drift için fren kısa ve net, gaz yumuşak.", ["NeedForSpeedUnbound.exe"]),
+    _g("Euro Truck Simulator 2", "Yarış",
+       ("slope", {"start": 0, "end": 9, "start_strength": 4, "end_strength": 8}),
+       ("slope", {"start": 0, "end": 9, "start_strength": 3, "end_strength": 6}),
+       "Ağır araç hissi: iki pedal da sert, fren daha ağır.", ["eurotrucks2.exe"]),
+    _g("American Truck Simulator", "Yarış",
+       ("slope", {"start": 0, "end": 9, "start_strength": 4, "end_strength": 8}),
+       ("slope", {"start": 0, "end": 9, "start_strength": 3, "end_strength": 6}),
+       "ETS2 ile aynı ağır araç ayarı.", ["amtrucks.exe"]),
+    _g("Rocket League", "Yarış", _AIM_LIGHT,
+       ("slope", {"start": 0, "end": 9, "start_strength": 1, "end_strength": 3}),
+       "Rekabetçi: çok hafif direnç, hız kaybettirmez.", ["RocketLeague.exe"]),
+    # -- Nişancı --------------------------------------------------------------
+    _g("Call of Duty (BO6 / BO7 / Warzone)", "Nişancı", _AIM_LIGHT,
+       ("weapon", {"start": 2, "end": 4, "strength": 4}),
+       "Rekabetçi: kısa ve hafif tetik tıkı, tepki süresini uzatmaz.", ["cod.exe"]),
+    _g("Battlefield 6", "Nişancı", _AIM,
+       ("vibration", {"position": 2, "amplitude": 5, "frequency": 35}),
+       "Otomatik tüfek hissi; araçta da rahatsız etmeyecek kadar hafif."),
+    _g("Battlefield 2042", "Nişancı", _AIM,
+       ("vibration", {"position": 2, "amplitude": 5, "frequency": 35}),
+       "Battlefield 6 ile aynı.", ["BF2042.exe"]),
+    _g("Apex Legends", "Nişancı", _AIM_LIGHT,
+       ("weapon", {"start": 2, "end": 4, "strength": 3}),
+       "Rekabetçi: hafif tık.", ["r5apex.exe", "r5apex_dx12.exe"]),
+    _g("Fortnite", "Nişancı", _AIM_LIGHT,
+       ("weapon", {"start": 2, "end": 4, "strength": 3}),
+       "Rekabetçi: hafif tık; inşa ederken de rahat.", ["FortniteClient-Win64-Shipping.exe"]),
+    _g("Overwatch 2", "Nişancı", _AIM_LIGHT,
+       ("vibration", {"position": 2, "amplitude": 3, "frequency": 45}),
+       "Hafif titreşim; yetenek tuşlarını yavaşlatmaz.", ["Overwatch.exe"]),
+    _g("PUBG: Battlegrounds", "Nişancı", _AIM,
+       ("weapon", {"start": 3, "end": 5, "strength": 6}),
+       "Tek atış ve seri atışta belirgin tetik noktası.", ["TslGame.exe"]),
+    _g("Destiny 2", "Nişancı", _AIM,
+       ("weapon", {"start": 3, "end": 6, "strength": 6}),
+       "El topu / tüfek karışımı için orta sertlikte tetik.", ["destiny2.exe"]),
+    _g("Helldivers 2", "Nişancı", _AIM,
+       ("vibration", {"position": 2, "amplitude": 7, "frequency": 25}),
+       "Ağır makineli hissi; stratagem atarken L2 hafif kalır.", ["helldivers2.exe"]),
+    # -- Aksiyon / açık dünya ---------------------------------------------------
+    _g("GTA V", "Aksiyon", _AIM,
+       ("weapon", {"start": 3, "end": 6, "strength": 5}),
+       "R2 hem ateş hem gaz: orta sertlikte tık, sürüşü zorlaştırmaz.",
+       ["GTA5.exe", "GTA5_Enhanced.exe"]),
+    _g("Red Dead Redemption 2", "Aksiyon", _AIM,
+       ("weapon", {"start": 3, "end": 7, "strength": 8}),
+       "Revolver / tüfek horozu gibi ağır tetik.", ["RDR2.exe"]),
+    _g("Elden Ring", "Aksiyon",
+       ("weapon", {"start": 3, "end": 6, "strength": 5}),
+       ("slope", {"start": 2, "end": 9, "start_strength": 2, "end_strength": 7}),
+       "R2 güçlü saldırı: basılı tuttukça ağırlaşır. L2 kalkan/skill için tık.",
+       ["eldenring.exe"]),
+    _g("Elden Ring Nightreign", "Aksiyon",
+       ("weapon", {"start": 3, "end": 6, "strength": 5}),
+       ("slope", {"start": 2, "end": 9, "start_strength": 2, "end_strength": 7}),
+       "Elden Ring ile aynı.", ["nightreign.exe"]),
+    _g("Black Myth: Wukong", "Aksiyon",
+       ("feedback", {"position": 3, "strength": 4}),
+       ("slope", {"start": 1, "end": 9, "start_strength": 2, "end_strength": 8}),
+       "Ağır saldırı yüklemesi rampa; savunmada hafif direnç.", ["b1-Win64-Shipping.exe"]),
+    _g("Monster Hunter Wilds", "Aksiyon",
+       ("feedback", {"position": 2, "strength": 4}),
+       ("weapon", {"start": 3, "end": 6, "strength": 7}),
+       "Silah eylemleri için net tetik noktası.", ["MonsterHunterWilds.exe"]),
+    _g("Skyrim (yay odaklı)", "Aksiyon",
+       ("feedback", {"position": 3, "strength": 4}),
+       ("bow", {"start": 0, "end": 8, "strength": 7, "snap_force": 8}),
+       "Okçu oynayanlar için: R2 yay gibi gerilir, bırakınca geri teper.", ["SkyrimSE.exe"]),
+    _g("Kingdom Come: Deliverance II", "Aksiyon",
+       ("feedback", {"position": 3, "strength": 4}),
+       ("bow", {"start": 1, "end": 7, "strength": 8, "snap_force": 7}),
+       "Yay ve arbalet için ağır germe hissi."),
+    _g("EA SPORTS FC 25 / 26", "Spor", _AIM_LIGHT,
+       ("slope", {"start": 2, "end": 9, "start_strength": 1, "end_strength": 4}),
+       "R2 depar: bastıkça hafifçe ağırlaşır, yorulmayı hissettirir.", ["FC25.exe", "FC26.exe"]),
 ]
