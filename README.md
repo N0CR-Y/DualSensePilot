@@ -85,7 +85,7 @@ Kapatınca uygulama sistem tepsisinde çalışmaya devam eder (Ayarlar'dan deği
 | Yarış | Forza Horizon 5, Forza Horizon 6, Forza Motorsport, Assetto Corsa Competizione, Assetto Corsa, BeamNG.drive, Need for Speed Unbound, Euro Truck Simulator 2, American Truck Simulator, Rocket League |
 | Nişancı | Call of Duty (BO6 / BO7 / Warzone), Battlefield 6, Battlefield 2042, Apex Legends, Fortnite, Overwatch 2, PUBG: Battlegrounds, Destiny 2, Helldivers 2 |
 | Aksiyon | GTA V, Red Dead Redemption 2, Elden Ring, Elden Ring Nightreign, Black Myth: Wukong, Monster Hunter Wilds, Skyrim (yay odaklı), Kingdom Come: Deliverance II |
-| Spor | EA SPORTS FC 25 / 26 |
+| Spor | EA SPORTS FC 25 / 26 / 27 |
 
 Ayarlar türe göre seçildi: yarış oyunlarında fren derine bastıkça sertleşir, gaz hafif kalır. Rekabetçi nişancılarda tetik tıkı kısa ve hafiftir, tepki süreni uzatmaz. Aksiyon oyunlarında ağır silah, güçlü saldırı ve yay hissi daha belirgindir. Bu oyunların çoğu PC'de kendi tetik efektini göndermez; gönderen oyunlarda oyunun efekti geçerli olur.
 
@@ -110,6 +110,8 @@ build.bat
 ```
 
 `dist\DualSensePilot\DualSensePilot.exe` ve Inno Setup kuruluysa `installer_out\DualSensePilot_Setup.exe` oluşur.
+
+Aynı derleme her push'ta GitHub Actions'ta da çalışır ([`build.yml`](.github/workflows/build.yml), sabit sürümler [`requirements-build.txt`](requirements-build.txt)). Kurulum dosyası ve SHA-256'sı çalıştırmanın "Artifacts" bölümünde. Kod imzalama planı: [docs/SIGNPATH.md](docs/SIGNPATH.md).
 
 ## Dosya yapısı
 

@@ -1,0 +1,6 @@
+# CI derlemesi için sabitlenmiş sürümler (.github/workflows/build.yml).
+# Aynı sürümler yerelde derlenen sürümlerde de kullanılıyor; tekrar üretilebilir derleme için.
+PySide6==6.12.0
+hidapi==0.15.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
