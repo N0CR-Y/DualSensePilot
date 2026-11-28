@@ -1,14 +1,11 @@
 from __future__ import annotations
 
 import os
-import threading
 from pathlib import Path
 
-from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QRadioButton)
 
-from ...core import hidhide
 from ...core.emulator import vigem_available
 from ..widgets import Badge, Card, LabeledSlider
 from .base import PageBase
@@ -21,11 +18,6 @@ class EmulationPage(PageBase):
     subtitle = ("Kolu oyunlara Xbox 360 ya da DualShock 4 olarak tanıt. "
                 "Xbox 360 modu neredeyse her PC oyununda çalışır.")
 
-    # HidHide sorguları ve UAC gerektiren komutlar ayrı iş parçacıklarında
-    # çalışır; sonuçlar bu sinyallerle Qt ana iş parçacığına güvenle taşınır.
-    _hidhide_state_ready = Signal(dict)
-    _hidhide_action_done = Signal(str, bool, str)
-
     def build(self):
         row = QHBoxLayout()
         row.setSpacing(14)
@@ -36,6 +28,9 @@ class EmulationPage(PageBase):
         self.badge_vigem = Badge("kontrol ediliyor", "info")
         srow.addWidget(self.badge_vigem)
         srow.addStretch(1)
+        self.btn_install_vigem = QPushButton("Kur / güncelle…")
+        self.btn_install_vigem.clicked.connect(lambda: self._open_installer("ViGEmBus"))
+        srow.addWidget(self.btn_install_vigem)
         em.add_layout(srow)
         self.group = QButtonGroup(self)
         self.radios = {}
@@ -58,7 +53,7 @@ class EmulationPage(PageBase):
         self.cb_auto.toggled.connect(self._auto_changed)
         em.add(self.cb_auto)
         warn = QLabel("Çift giriş uyarısı: Oyun hem gerçek DualSense'i hem sanal kolu görürse tuşlar iki kez algılanabilir. "
-                      "Bunu önlemek için HidHide ile gerçek kolu gizle (sağdaki kart) ya da Steam'de PlayStation kol desteğini kapat.")
+                      "Steam oyunlarında Steam → Ayarlar → Kumanda → \"PlayStation kumanda desteği\"ni kapatman genelde yeterli.")
         warn.setObjectName("muted")
         warn.setWordWrap(True)
         em.add(warn)
@@ -88,40 +83,8 @@ class EmulationPage(PageBase):
         row.addWidget(opt, 1)
         self.content.addLayout(row)
 
-        hh = Card("HidHide (gerçek kolu oyunlardan gizle)")
-        hrow = QHBoxLayout()
-        hrow.addWidget(QLabel("Durum"))
-        self.badge_hh = Badge("-", "info")
-        hrow.addWidget(self.badge_hh)
-        hrow.addStretch(1)
-        hh.add_layout(hrow)
-        bh = QHBoxLayout()
-        self.btn_hide = QPushButton("Kolu gizle (UAC ister)")
-        self.btn_hide.clicked.connect(self._hide)
-        self.btn_unhide = QPushButton("Gizlemeyi kaldır")
-        self.btn_unhide.clicked.connect(self._unhide)
-        self.btn_install_hh = QPushButton("HidHide kur…")
-        self.btn_install_hh.clicked.connect(lambda: self._open_installer("HidHide"))
-        self.btn_install_vigem = QPushButton("ViGEmBus 1.22 kur/güncelle…")
-        self.btn_install_vigem.clicked.connect(lambda: self._open_installer("ViGEmBus"))
-        for b in (self.btn_hide, self.btn_unhide, self.btn_install_hh, self.btn_install_vigem):
-            bh.addWidget(b)
-        bh.addStretch(1)
-        hh.add_layout(bh)
-        hh_note = QLabel("HidHide, bu uygulamayı beyaz listeye alıp DualSense'i diğer programlardan saklar. "
-                         "Böylece oyun yalnızca sanal Xbox kolunu görür. Kurulumdan sonra bilgisayarı yeniden başlatman gerekebilir.")
-        hh_note.setObjectName("muted")
-        hh_note.setWordWrap(True)
-        hh.add(hh_note)
-        self.content.addWidget(hh)
-
         self.service.emulation_changed.connect(self._on_emu_changed)
-        self.service.device_connected.connect(lambda _: self._refresh_hidhide())
-        self._hidhide_state_ready.connect(self._apply_hidhide_state)
-        self._hidhide_action_done.connect(self._on_hidhide_action_done)
-        self._hh_query_running = False
         self._refresh_vigem()
-        self._refresh_hidhide()
 
     # ------------------------------------------------------------------
     def refresh(self):
@@ -147,40 +110,6 @@ class EmulationPage(PageBase):
             self.badge_vigem.setText("Bulunamadı")
             self.badge_vigem.setKind("off")
             self.badge_vigem.setToolTip(err)
-
-    def _refresh_hidhide(self):
-        if not hidhide.is_installed():
-            self.badge_hh.setText("Kurulu değil")
-            self.badge_hh.setKind("off")
-            self.btn_hide.setEnabled(False)
-            self.btn_unhide.setEnabled(False)
-            return
-        if self._hh_query_running:
-            return
-        self._hh_query_running = True
-        self.badge_hh.setText("Kontrol ediliyor…")
-        self.badge_hh.setKind("info")
-
-        def _worker():
-            try:
-                st = hidhide.query_state()
-            except Exception:  # noqa: BLE001
-                st = {"installed": True, "cloak": None}
-            self._hidhide_state_ready.emit(st)
-
-        threading.Thread(target=_worker, daemon=True, name="hidhide-query").start()
-
-    def _apply_hidhide_state(self, st: dict):
-        self._hh_query_running = False
-        txt = "Kurulu"
-        if st.get("cloak") is True:
-            txt += " · gizleme açık"
-        elif st.get("cloak") is False:
-            txt += " · gizleme kapalı"
-        self.badge_hh.setText(txt)
-        self.badge_hh.setKind("ok")
-        self.btn_hide.setEnabled(True)
-        self.btn_unhide.setEnabled(True)
 
     def _kind_changed(self, kind):
         if self._loading:
@@ -223,45 +152,6 @@ class EmulationPage(PageBase):
         # kullan (bkz. ControllerService.set_profile_attr).
         self.service.set_profile_attr(key, value)
         self.service.update_outputs()
-
-    def _hide(self):
-        dev = self.service.device
-        if dev is None:
-            QMessageBox.information(self, "Kol bağlı değil", "Gizlemek için önce kolu bağla.")
-            return
-        path = dev.info.instance_path
-        self.btn_hide.setEnabled(False)
-        self.btn_unhide.setEnabled(False)
-
-        def _worker():
-            ok = hidhide.hide_device(path)
-            self._hidhide_action_done.emit("hide", ok, path)
-
-        threading.Thread(target=_worker, daemon=True, name="hidhide-hide").start()
-
-    def _unhide(self):
-        dev = self.service.device
-        path = dev.info.instance_path if dev is not None else ""
-        self.btn_hide.setEnabled(False)
-        self.btn_unhide.setEnabled(False)
-
-        def _worker():
-            ok = hidhide.unhide_device(path) if path else hidhide.cloak_off()
-            self._hidhide_action_done.emit("unhide", ok, path)
-
-        threading.Thread(target=_worker, daemon=True, name="hidhide-unhide").start()
-
-    def _on_hidhide_action_done(self, action: str, ok: bool, path: str):
-        if action == "hide":
-            if ok:
-                QMessageBox.information(self, "HidHide",
-                                         f"Kol gizlendi:\n{path}\n\nUygulama beyaz listeye alındı ve gizleme açıldı.")
-            else:
-                QMessageBox.warning(self, "HidHide", "Komut başarısız oldu (UAC reddedildi ya da HidHideCLI hata verdi).")
-        else:
-            if not ok:
-                QMessageBox.warning(self, "HidHide", "Gizleme kaldırma komutu başarısız oldu (UAC reddedildi olabilir).")
-        self._refresh_hidhide()
 
     def _open_installer(self, which: str):
         if not TOOLS_DIR.exists():

@@ -118,7 +118,6 @@ class Settings:
     start_minimized: bool = False
     minimize_to_tray: bool = True
     auto_emulation: bool = True
-    hide_with_hidhide: bool = False
     lightbar_off_when_idle: bool = False
     window_geometry: str = ""
 

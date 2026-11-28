@@ -60,7 +60,7 @@ class SettingsPage(PageBase):
                      f"Python {sys.version.split()[0]} · PySide6 {qt}\n"
                      f"Ayar klasörü: {APP_DIR}\n\n"
                      "Protokol referansları: Linux hid-playstation, pydualsense, DS4Windows, Nielk1 TriggerEffectGenerator (MIT).\n"
-                     "Sanal kol: Nefarius ViGEmBus + vgamepad. Cihaz gizleme: Nefarius HidHide.")
+                     "Sanal kol: Nefarius ViGEmBus + vgamepad.")
         txt.setObjectName("muted")
         txt.setWordWrap(True)
         info.add(txt)

@@ -27,19 +27,6 @@ class DeviceInfo:
     def label(self) -> str:
         return f"{self.product or 'DualSense'} ({'Bluetooth' if self.is_bluetooth else 'USB'})"
 
-    @property
-    def instance_path(self) -> str:
-        """HidHide için Windows cihaz örnek yolunu üretir."""
-        p = self.path.decode("utf-8", "ignore")
-        p = p.replace("\\\\?\\", "").replace("\\\\.\\", "")
-        marker = p.rfind("#{")
-        if marker == -1:
-            log.warning("cihaz yolunda '#{' işaretçisi bulunamadı, HidHide yolu hatalı olabilir: %r", p)
-            p = p[:-1] if p else p
-        else:
-            p = p[:marker]
-        return p.replace("#", "\\").upper()
-
 
 def enumerate_devices() -> list[DeviceInfo]:
     out = []
