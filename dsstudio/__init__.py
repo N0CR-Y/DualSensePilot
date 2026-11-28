@@ -1,4 +1,4 @@
 """DualSensePilot - PS5 DualSense kolu için tetik, ışık ve LED özelleştirme aracı."""
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 APP_NAME = "DualSensePilot"
