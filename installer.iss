@@ -1,6 +1,6 @@
 ; DualSensePilot kurulum sihirbazi (Inno Setup 6)
 #define AppName "DualSensePilot"
-#define AppVersion "1.0.3"
+#define AppVersion "1.0.4"
 #define AppExe "DualSensePilot.exe"
 
 [Setup]
