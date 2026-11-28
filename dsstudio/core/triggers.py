@@ -514,8 +514,10 @@ GAME_PRESETS: list[GamePreset] = [
        ("feedback", {"position": 3, "strength": 4}),
        ("bow", {"start": 1, "end": 7, "strength": 8, "snap_force": 7}),
        "Yay ve arbalet için ağır germe hissi."),
-    _g("EA SPORTS FC 25 / 26 / 27", "Spor", _AIM_LIGHT,
+    _g("EA SPORTS FC 25 / 26", "Spor", _AIM_LIGHT,
        ("slope", {"start": 2, "end": 9, "start_strength": 1, "end_strength": 4}),
-       "R2 depar: bastıkça hafifçe ağırlaşır, yorulmayı hissettirir.",
-       ["FC25.exe", "FC26.exe", "FC27.exe"]),
+       "R2 depar: bastıkça hafifçe ağırlaşır, yorulmayı hissettirir.", ["FC25.exe", "FC26.exe"]),
+    _g("EA SPORTS FC 27", "Spor", _AIM_LIGHT,
+       ("slope", {"start": 2, "end": 9, "start_strength": 1, "end_strength": 4}),
+       "R2 depar: bastıkça hafifçe ağırlaşır, yorulmayı hissettirir.", ["FC27.exe"]),
 ]
