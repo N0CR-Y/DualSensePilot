@@ -24,10 +24,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Surucu kurulumu (ViGEmBus) yonetici izni gerektirir; kurulum basindan
-; itibaren UAC ile yukseltilir, aksi halde icerideki surucu yukleyicileri
-; "Erisim engellendi" verebilir.
+; Surucu kurulmaz. Program Files'a kurmak icin yonetici izni istenir;
+; kullanici "yalnizca benim icin" secerse UAC olmadan kendi klasorune kurar.
 PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
 RestartApplications=no
 
@@ -40,9 +40,6 @@ Name: "autostart"; Description: "Windows ile birlikte başlat (tepside küçült
 
 [Files]
 Source: "dist\DualSensePilot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Surucu kurulumlari Program Files altindan degil, yazma izni olan {tmp}'den
-; calistirilir (yoksa ic self-extract/guncelleyici adimlari "Erisim engellendi" verir).
-Source: "tools\ViGEmBus_1.22.0_x64_x86_arm64.exe"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -53,40 +50,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DualSensePilot"; ValueData: """{app}\{#AppExe}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-; Eksikse ViGEmBus sürücüsü kuruluma otomatik dahil edilir (kullanıcı uygulama içinden ayrıca indirmez).
-; Gerçek kurulumları CurStepChanged ({tmp}'den çalıştırmak için) [Code] bölümünde yapılır.
 Filename: "{app}\{#AppExe}"; Description: "{#AppName} uygulamasını başlat"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; Calisan uygulamayi kapat
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "KillApp"
-
-[Code]
-function NeedViGEm: Boolean;
-begin
-  Result := not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\ViGEmBus');
-end;
-
-procedure InstallDriver(const FileName, Params, StatusMsg: string);
-var
-  ResultCode: Integer;
-  TmpPath: string;
-begin
-  WizardForm.StatusLabel.Caption := StatusMsg;
-  WizardForm.StatusLabel.Update;
-  ExtractTemporaryFile(FileName);
-  TmpPath := ExpandConstant('{tmp}\') + FileName;
-  { ShellExec (Exec degil) kullanilir: dosyanin kendi manifestosundeki
-    "requireAdministrator" talebiyle gerekirse UAC istegini kendisi tetikler. }
-  if not ShellExec('', TmpPath, Params, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
-    Log('Surucu kurulumu baslatilamadi: ' + FileName);
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-  begin
-    if NeedViGEm then
-      InstallDriver('ViGEmBus_1.22.0_x64_x86_arm64.exe', '/passive /norestart', 'ViGEmBus sürücüsü kuruluyor...');
-  end;
-end;

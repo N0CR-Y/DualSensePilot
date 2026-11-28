@@ -24,6 +24,4 @@ echo Paketler kuruluyor...
 echo.
 echo Kurulum tamam. "DualSensePilot.bat" ile baslat.
 echo.
-echo NOT: Xbox emulasyonu icin ViGEmBus surucusu gerekir.
-echo      Kurulum dosyasi tools\ klasorunde ^(yonetici izni ister^).
 pause

@@ -10,9 +10,7 @@ if errorlevel 1 (echo Simge uretme hatasi & pause & exit /b 1)
 echo [2/3] PyInstaller ile uygulama paketleniyor (dist\DualSensePilot)...
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --name DualSensePilot ^
   --icon assets\app.ico ^
-  --collect-all vgamepad ^
   --collect-binaries hid ^
-  --add-data "tools;tools" ^
   run.py
 if errorlevel 1 (echo Derleme hatasi & pause & exit /b 1)
 

@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, Q
 from .. import APP_NAME, __version__
 from ..core.service import ControllerService
 from . import theme
-from .pages.emulation import EmulationPage
 from .pages.light import LightPage
 from .pages.profiles import ProfilesPage
 from .pages.rumble import RumblePage
@@ -57,7 +56,6 @@ class MainWindow(QMainWindow):
             ("Işık ve LED", LightPage(service)),
             ("Adaptif tetikler", TriggersPage(service)),
             ("Titreşim", RumblePage(service)),
-            ("Emülasyon", EmulationPage(service)),
             ("Profiller", ProfilesPage(service)),
             ("Ayarlar", SettingsPage(service)),
         ]
@@ -90,7 +88,7 @@ class MainWindow(QMainWindow):
         self.lbl_profile = QLabel("")
         self.lbl_profile.setObjectName("topProfile")
         self.lbl_profile.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.lbl_emu = QLabel("")
+        self.lbl_emu = QLabel("DualSense bekleniyor")
         self.lbl_emu.setObjectName("topEmu")
         self.lbl_emu.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         rl.addWidget(self.lbl_profile)
@@ -131,7 +129,6 @@ class MainWindow(QMainWindow):
         service.profile_changed.connect(self._on_profile_changed)
         service.log_message.connect(lambda m: self.statusBar().showMessage(m, 5000))
         service.auto_profile_changed.connect(self._on_auto_profile)
-        service.emulation_changed.connect(self._on_emulation)
 
         self.live_timer = QTimer(self)
         self.live_timer.setInterval(33)
@@ -159,19 +156,17 @@ class MainWindow(QMainWindow):
             self.status_strip.set_status(False, "", 0, False, False, False)
 
     def _on_connected(self, label):
+        self.lbl_emu.setText("Oyunlar kolu olduğu gibi görür")
         self.tray.showMessage(APP_NAME, f"Kol bağlandı: {label}", QSystemTrayIcon.Information, 2500)
 
     def _on_disconnected(self, reason):
+        self.lbl_emu.setText("DualSense bekleniyor")
         self.status_strip.set_status(False, "", 0, False, False, False)
         self.tray.setToolTip(APP_NAME)
 
-    def _on_emulation(self, kind):
-        names = {"x360": "Xbox 360 emülasyonu açık", "ds4": "DualShock 4 emülasyonu açık"}
-        self.lbl_emu.setText(names.get(kind, "Emülasyon kapalı"))
 
     def _on_profile_changed(self, name):
         self.lbl_profile.setText(f"Profil: {name}")
-        self._on_emulation(self.service.emulator.kind)
         self.setWindowTitle(f"{APP_NAME} — {name}")
         for _, page in self.pages:
             page.refresh()

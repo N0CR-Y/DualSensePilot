@@ -249,16 +249,20 @@ class OutputState:
     speaker_volume: int | None = None
     use_vibration_v2: bool = False
     lightbar_setup: int = 0  # 0 yok, 1 aç, 2 söndür (bir kez)
+    # False iken motor bayrakları gönderilmez: oyunun kendi titreşimi ezilmez.
+    rumble_control: bool = True
 
     def build_common(self) -> bytearray:
         c = bytearray(47)
-        f0 = FLAG0_HAPTICS_SELECT | FLAG0_RIGHT_TRIGGER | FLAG0_LEFT_TRIGGER
+        f0 = FLAG0_RIGHT_TRIGGER | FLAG0_LEFT_TRIGGER
         f1 = FLAG1_MIC_MUTE_LED | FLAG1_POWER_SAVE | FLAG1_LIGHTBAR | FLAG1_PLAYER_LEDS | FLAG1_LED_BRIGHTNESS
         f2 = 0
-        if self.use_vibration_v2:
-            f2 |= FLAG2_COMPAT_VIBRATION2
-        else:
-            f0 |= FLAG0_COMPAT_VIBRATION
+        if self.rumble_control:
+            f0 |= FLAG0_HAPTICS_SELECT
+            if self.use_vibration_v2:
+                f2 |= FLAG2_COMPAT_VIBRATION2
+            else:
+                f0 |= FLAG0_COMPAT_VIBRATION
         if self.headphone_volume is not None:
             f0 |= FLAG0_HEADPHONE_VOLUME
             c[4] = max(0, min(255, self.headphone_volume))

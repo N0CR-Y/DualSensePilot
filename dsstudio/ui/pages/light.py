@@ -25,7 +25,7 @@ class LightPage(PageBase):
         lb = Card("Işık çubuğu")
         self.mode_group = QButtonGroup(self)
         modes = [("static", "Sabit renk"), ("battery", "Pil seviyesi (yeşil → kırmızı)"),
-                 ("rainbow", "Gökkuşağı"), ("game", "Oyundan gelen renk (DS4 emülasyonu)"), ("off", "Kapalı")]
+                 ("rainbow", "Gökkuşağı"), ("off", "Kapalı")]
         self.mode_radios = {}
         for key, label in modes:
             r = QRadioButton(label)

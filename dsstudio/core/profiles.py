@@ -65,18 +65,6 @@ class Profile:
     # Tetikler
     left_trigger: TriggerConfig = field(default_factory=TriggerConfig)
     right_trigger: TriggerConfig = field(default_factory=TriggerConfig)
-    # Titreşim
-    rumble_passthrough: bool = True
-    rumble_scale: int = 100                # %
-    rumble_min: int = 0                    # alt eşik
-    # Emülasyon
-    emulation: str = "x360"                # none | x360 | ds4
-    stick_deadzone: int = 5                # %
-    invert_left_y: bool = False
-    invert_right_y: bool = False
-    swap_sticks: bool = False
-    touchpad_as_back: bool = False
-    trigger_threshold: int = 0             # 0-255 bu değerin altı yok sayılır
     # Otomatik profil
     exe_names: list = field(default_factory=list)
 
@@ -117,7 +105,6 @@ class Settings:
     auto_switch: bool = True
     start_minimized: bool = False
     minimize_to_tray: bool = True
-    auto_emulation: bool = True
     lightbar_off_when_idle: bool = False
     window_geometry: str = ""
 
@@ -184,7 +171,7 @@ class ProfileStore:
                     lightbar_color=[255, 140, 0],
                     left_trigger=TriggerConfig("feedback", {"position": 3, "strength": 7}),
                     right_trigger=TriggerConfig("slope", {"start": 0, "end": 9, "start_strength": 2, "end_strength": 5})),
-            Profile(name="Sadece ışık (emülasyon yok)", emulation="none", lightbar_mode="battery"),
+            Profile(name="Sadece ışık", lightbar_mode="battery"),
         ]
         for p in defaults:
             self.profiles[p.name] = p
