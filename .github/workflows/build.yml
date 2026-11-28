@@ -168,8 +168,9 @@ jobs:
           if ($notes -match '\{\{SHA256\}\}') {
             $notes = $notes -replace '\{\{SHA256\}\}', $sha
           } elseif ($notes -notmatch $sha) {
-            $notes += "`n### SHA-256`n``````n$sha  DualSensePilot_Setup.exe`n``````n"
-            $notes += "PowerShell: ``Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256```n"
+            $fence = '```'
+            $notes += (@('', '### SHA-256', $fence, "$sha  DualSensePilot_Setup.exe", $fence,
+              'PowerShell: `Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256`', '') -join "`n")
           }
           $notes += "`n<sub>Bu dosya GitHub Actions ile derlendi: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID</sub>`n"
           $notes | Out-File -Encoding utf8 release-notes.md
