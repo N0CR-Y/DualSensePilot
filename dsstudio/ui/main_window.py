@@ -1,9 +1,9 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
-from PySide6.QtCore import QTimer, Qt, QSize
-from PySide6.QtGui import QAction, QColor
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QStackedWidget,
-                               QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget, QButtonGroup)
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QMainWindow, QMenu, QStackedWidget,
+                               QSystemTrayIcon, QWidget)
 
 from .. import APP_NAME, __version__
 from ..core.service import ControllerService
@@ -14,8 +14,9 @@ from .pages.rumble import RumblePage
 from .pages.settings import SettingsPage
 from .pages.status import StatusPage
 from .pages.triggers import TriggersPage
+from .sidebar import Sidebar
 from .updates import UpdateController
-from .widgets import StatusStrip, make_app_icon
+from .widgets import make_app_icon
 
 
 class MainWindow(QMainWindow):
@@ -24,85 +25,35 @@ class MainWindow(QMainWindow):
         self.service = service
         self.setWindowTitle(f"{APP_NAME}")
         self.setWindowIcon(make_app_icon())
-        self.resize(1180, 760)
-        self.setMinimumSize(1160, 640)
+        self.resize(1320, 820)
+        self.setMinimumSize(1200, 680)
         self._quitting = False
 
         root = QWidget()
         root.setObjectName("root")
         self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
+        outer = QHBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # --- üst çubuk: sol durum, orta menü, sağ profil
-        top = QWidget()
-        top.setObjectName("topbar")
-        top.setFixedHeight(72)
-        tl = QHBoxLayout(top)
-        tl.setContentsMargins(20, 0, 20, 0)
-        tl.setSpacing(0)
-
-        self.status_strip = StatusStrip()
-        left = QWidget()
-        left.setFixedWidth(232)
-        ll = QHBoxLayout(left)
-        ll.setContentsMargins(0, 0, 0, 0)
-        ll.addWidget(self.status_strip, 0, Qt.AlignVCenter)
-        ll.addStretch(1)
-
         self.stack = QStackedWidget()
         self.pages = [
-            ("Durum", StatusPage(service)),
-            ("Işık ve LED", LightPage(service)),
-            ("Adaptif tetikler", TriggersPage(service)),
-            ("Titreşim", RumblePage(service)),
-            ("Profiller", ProfilesPage(service)),
-            ("Ayarlar", SettingsPage(service)),
+            ("Durum", "status", StatusPage(service)),
+            ("Işık ve LED", "light", LightPage(service)),
+            ("Adaptif tetikler", "trigger", TriggersPage(service)),
+            ("Titreşim", "rumble", RumblePage(service)),
+            ("Profiller", "profiles", ProfilesPage(service)),
+            ("Ayarlar", "settings", SettingsPage(service)),
         ]
-        navw = QWidget()
-        nl = QHBoxLayout(navw)
-        nl.setContentsMargins(0, 0, 0, 0)
-        nl.setSpacing(2)
-        self.nav_group = QButtonGroup(self)
-        self.nav_group.setExclusive(True)
-        for i, (name, page) in enumerate(self.pages):
-            b = QToolButton()
-            b.setObjectName("nav")
-            b.setText(name)
-            b.setCheckable(True)
-            b.setCursor(Qt.PointingHandCursor)
-            b.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            b.setMinimumWidth(b.fontMetrics().horizontalAdvance(name) + 30)
-            b.clicked.connect(lambda _=False, idx=i: self.stack.setCurrentIndex(idx))
-            self.nav_group.addButton(b, i)
-            nl.addWidget(b)
+        self.sidebar = Sidebar([(name, icon) for name, icon, _ in self.pages])
+        self.sidebar.page_selected.connect(self.stack.setCurrentIndex)
+        self.sidebar.profile_picked.connect(self._tray_pick)
+        self.status_strip = self.sidebar.status_strip
+        self.pages = [(name, page) for name, _, page in self.pages]
+        for _, page in self.pages:
             self.stack.addWidget(page)
-        self.nav_group.button(0).setChecked(True)
 
-        right = QWidget()
-        right.setFixedWidth(232)
-        rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(2)
-        rl.addStretch(1)
-        self.lbl_profile = QLabel("")
-        self.lbl_profile.setObjectName("topProfile")
-        self.lbl_profile.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.lbl_emu = QLabel("DualSense bekleniyor")
-        self.lbl_emu.setObjectName("topEmu")
-        self.lbl_emu.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        rl.addWidget(self.lbl_profile)
-        rl.addWidget(self.lbl_emu)
-        rl.addStretch(1)
-
-        tl.addWidget(left)
-        tl.addStretch(1)
-        tl.addWidget(navw)
-        tl.addStretch(1)
-        tl.addWidget(right)
-
-        outer.addWidget(top)
+        outer.addWidget(self.sidebar)
         outer.addWidget(self.stack, 1)
         self.statusBar().showMessage("Hazır")
         self._kind = ""
@@ -164,17 +115,17 @@ class MainWindow(QMainWindow):
             self.status_strip.set_status(False, "", 0, False, False, False)
 
     def _on_connected(self, label):
-        self.lbl_emu.setText("Oyunlar kolu olduğu gibi görür")
+        self.sidebar.lbl_hint.setText("Oyunlar kolu olduğu gibi görür")
         self.tray.showMessage(APP_NAME, f"Kol bağlandı: {label}", QSystemTrayIcon.Information, 2500)
 
     def _on_disconnected(self, reason):
-        self.lbl_emu.setText("DualSense bekleniyor")
+        self.sidebar.lbl_hint.setText("DualSense bekleniyor")
         self.status_strip.set_status(False, "", 0, False, False, False)
         self.tray.setToolTip(APP_NAME)
 
 
     def _on_profile_changed(self, name):
-        self.lbl_profile.setText(f"Profil: {name}")
+        self.sidebar.set_profiles(self.service.store.profiles, name)
         self.setWindowTitle(f"{APP_NAME} — {name}")
         for _, page in self.pages:
             page.refresh()

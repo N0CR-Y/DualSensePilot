@@ -57,9 +57,9 @@ Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256
 | **Işık çubuğu** | Sabit renk, pil seviyesine göre renk, gökkuşağı ya da kapalı. 3 parlaklık kademesi. |
 | **LED'ler** | 5 oyuncu LED'i tek tek, fade seçeneği; mikrofon LED'i (kapalı/açık/yanıp sönen) ve mikrofon susturma. |
 | **Titreşim** | Motor testi. Uygulama motorlara yalnızca test sırasında dokunur, oyunun titreşimini ezmez. Yeni yazılımlı kollarda gelişmiş titreşim otomatik. |
-| **Profiller** | Sınırsız profil; oyun exe'sine bağlayınca oyun öne geçtiğinde otomatik uygulanır. Sistem tepsisinden hızlı seçim. |
+| **Profiller** | Sınırsız profil; oyun öne geçtiğinde otomatik uygulanır, profili olmayan oyunlar için kendiliğinden oluşturulur. Sol menüden ve sistem tepsisinden hızlı seçim. |
 | **Güncelleme** | Yeni sürüm çıkınca haber verir; onaylarsan indirir, SHA-256 ile doğrular, kurar ve yeniden açar. Profiller korunur. Ayarlar'dan kapatılabilir. |
-| **Durum** | Pil, şarj, yazılım sürümü, MAC, rapor hızı, canlı tuş/çubuk/tetik/jiroskop/dokunmatik yüzey görünümü. |
+| **Durum** | Pil, şarj, yazılım sürümü, MAC, rapor hızı, fareyle döndürülebilen 3B kol üzerinde canlı tuş/çubuk/tetik görünümü, jiroskop ve dokunmatik yüzey. |
 
 USB ve Bluetooth bağlantılarının ikisi de desteklenir (Bluetooth'ta CRC'li tam rapor modu kullanılır).
 
@@ -123,7 +123,9 @@ dsstudio/
   core/service.py    Tüm parçaları birleştiren Qt servisi (16 ms çıkış, oto-profil)
   core/profiles.py   Profil/ayar JSON deposu  (%APPDATA%\DualSensePilot)
   core/updater.py    Güncelleme denetimi, indirme ve SHA-256 doğrulama (tek ağ kodu)
+  core/games.py      Ön plandaki exe'nin oyun olup olmadığını tanır
   ui/                PySide6 arayüz (sayfalar, tema, bileşenler, tepsi)
+  ui/pad3d/          3B kol modeli ve OpenGL görünümü (gövde ağı: tools/build_pad_mesh.py)
 ```
 
 Günlük dosyası: `%APPDATA%\DualSensePilot\dsstudio.log`

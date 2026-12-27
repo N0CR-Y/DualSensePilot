@@ -58,6 +58,11 @@ class ProfilesPage(PageBase):
         self.cb_auto = QCheckBox("Ön plandaki uygulamaya göre profili otomatik değiştir")
         self.cb_auto.toggled.connect(self._auto_toggled)
         auto.add(self.cb_auto)
+        self.cb_create = QCheckBox("Yeni oyun açılınca profilini kendiliğinden oluştur")
+        self.cb_create.setToolTip("Hazır listedeki oyunlar önerilen tetik ayarıyla, Steam / Epic / Xbox / GOG / "
+                                  "EA / Ubisoft klasöründen açılan diğer oyunlar mevcut ayarlarınla kaydedilir.")
+        self.cb_create.toggled.connect(self._create_toggled)
+        auto.add(self.cb_create)
         auto.add(QLabel("Seçili profile bağlı uygulamalar (exe adı):"))
         self.exe_list = QListWidget()
         self.exe_list.setMinimumHeight(160)
@@ -91,6 +96,7 @@ class ProfilesPage(PageBase):
     def refresh(self):
         self._reload_list()
         self.cb_auto.setChecked(self.service.store.settings.auto_switch)
+        self.cb_create.setChecked(self.service.store.settings.auto_create_games)
 
     def _reload_list(self):
         cur = self._selected_name()
@@ -260,6 +266,10 @@ class ProfilesPage(PageBase):
         if self.service.profile.name == p.name:
             self.service.profile.exe_names = list(p.exe_names)
         self._load_exe_list()
+
+    def _create_toggled(self, on):
+        self.service.store.settings.auto_create_games = on
+        self.service.store.save_settings()
 
     def _auto_toggled(self, on):
         self.service.store.settings.auto_switch = on

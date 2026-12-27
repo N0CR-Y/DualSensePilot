@@ -103,6 +103,7 @@ class Profile:
 class Settings:
     active_profile: str = "Varsayılan"
     auto_switch: bool = True
+    auto_create_games: bool = True
     start_minimized: bool = False
     minimize_to_tray: bool = True
     lightbar_off_when_idle: bool = False

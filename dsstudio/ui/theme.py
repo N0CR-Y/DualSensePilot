@@ -1,19 +1,19 @@
-﻿"""Koyu gradyan tema (cam kartlar) — QSS."""
+"""Koyu mor tema (sol menü + kartlar) — QSS."""
 
-ACCENT = "#27d3b4"        # nane/turkuaz
-ACCENT_HI = "#52ecd0"
-ACCENT_TEXT = "#04211b"   # vurgu rengi üstündeki yazı
-BG = "#0b1330"
-BG2 = "#141b3d"
-BG3 = "#222a57"
-BORDER = "#3a4580"
-TEXT = "#eef1ff"
-MUTED = "#a3acd6"
-POPUP = "#182049"
+ACCENT = "#c65cf0"        # mor/pembe vurgu
+ACCENT_HI = "#e08cff"
+ACCENT_TEXT = "#1d0626"   # vurgu rengi üstündeki yazı
+BG = "#19131f"
+BG2 = "#211a2a"
+BG3 = "#2c2337"
+BORDER = "#43364f"
+TEXT = "#f4eefa"
+MUTED = "#a99cb8"
+POPUP = "#251d2f"
+SIDEBAR = "#130e18"
 
 GRADIENT = ("qlineargradient(x1:0, y1:0, x2:1, y2:1, "
-            "stop:0 #081229, stop:0.5 #162c63, stop:1 #3a1c6b)")
-
+            "stop:0 #18121e, stop:0.6 #1d1524, stop:1 #2a1a2e)")
 QSS = f"""
 * {{
     font-family: "Segoe UI", "Inter", sans-serif;
@@ -26,41 +26,44 @@ QMainWindow, QDialog {{
 QWidget#root {{
     background: {GRADIENT};
 }}
-QWidget#topbar {{
-    background: rgba(0, 0, 0, 30%);
-    border-bottom: 1px solid rgba(255, 255, 255, 12%);
+QWidget#sidebar {{
+    background: {SIDEBAR};
+    border-right: 1px solid rgba(255, 255, 255, 7%);
+}}
+QLabel#brand {{
+    font-size: 16px;
+    font-weight: 700;
+}}
+QFrame#sideCard {{
+    background: rgba(255, 255, 255, 5%);
+    border: 1px solid rgba(255, 255, 255, 8%);
+    border-radius: 10px;
 }}
 QToolButton#nav {{
-    padding: 8px 12px;
-    border: 1px solid transparent;
-    border-radius: 18px;
-    margin: 0 1px;
+    text-align: left;
+    padding: 0 12px;
+    background: transparent;
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 8px;
     color: {MUTED};
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
 }}
 QToolButton#nav:hover {{
-    background: rgba(255, 255, 255, 10%);
+    background: rgba(255, 255, 255, 6%);
     color: {TEXT};
 }}
 QToolButton#nav:checked {{
-    background: {ACCENT};
-    color: {ACCENT_TEXT};
-    font-weight: 700;
-}}
-QLabel#topProfile {{
-    font-size: 13px;
-    font-weight: 600;
+    background: rgba(255, 255, 255, 9%);
+    border-left: 3px solid {ACCENT};
     color: {TEXT};
-}}
-QLabel#topEmu {{
-    font-size: 12px;
-    color: {MUTED};
+    font-weight: 700;
 }}
 QFrame#card {{
     background: rgba(255, 255, 255, 8%);
     border: 1px solid rgba(255, 255, 255, 16%);
-    border-radius: 16px;
+    border-radius: 10px;
 }}
 QLabel#cardTitle {{
     font-size: 14px;

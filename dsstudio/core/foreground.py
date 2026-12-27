@@ -11,6 +11,12 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 def foreground_exe() -> str:
+    """Ön plandaki pencerenin yalnızca exe adı."""
+    return os.path.basename(foreground_path())
+
+
+def foreground_path() -> str:
+    """Ön plandaki pencerenin tam exe yolu; okunamıyorsa boş döner."""
     try:
         hwnd = _user32.GetForegroundWindow()
         if not hwnd:
@@ -26,12 +32,22 @@ def foreground_exe() -> str:
             buf = ctypes.create_unicode_buffer(1024)
             size = wt.DWORD(1024)
             if _kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-                return os.path.basename(buf.value)
+                return buf.value
         finally:
             _kernel32.CloseHandle(h)
     except Exception:  # noqa: BLE001
         pass
     return ""
+
+
+def foreground_is_self() -> bool:
+    """Ön plandaki pencere bu uygulamaya mı ait?"""
+    try:
+        pid = wt.DWORD()
+        _user32.GetWindowThreadProcessId(_user32.GetForegroundWindow(), ctypes.byref(pid))
+        return pid.value == os.getpid()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def running_process_names(limit: int = 300) -> list[str]:

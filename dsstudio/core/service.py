@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import colorsys
 import logging
+import os
 import threading
 import time
 
@@ -15,8 +16,9 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from . import protocol as P
 from . import triggers
 from .device import DeviceInfo, DeviceWatcher, DualSenseDevice
-from .foreground import foreground_exe
-from .profiles import Profile, ProfileStore
+from .foreground import foreground_is_self, foreground_path
+from .games import detect_game
+from .profiles import Profile, ProfileStore, TriggerConfig
 
 log = logging.getLogger(__name__)
 
@@ -175,8 +177,14 @@ class ControllerService(QObject):
     def _auto_profile_tick(self):
         if not self.store.settings.auto_switch:
             return
-        exe = foreground_exe()
+        # Kendi penceremize bakılırken (ayar yapılırken) oyun profili korunur
+        if foreground_is_self():
+            return
+        path = foreground_path()
+        exe = os.path.basename(path)
         match = self.store.find_for_exe(exe)
+        if match is None and self.store.settings.auto_create_games:
+            match = self._create_game_profile(path, exe)
         if match is not None:
             if match.name != self.profile.name:
                 self._auto_profile_name = match.name
@@ -190,6 +198,30 @@ class ControllerService(QObject):
                 self.apply_profile(base.clone(), save_active=False)
                 self.auto_profile_changed.emit("")
                 self.log_message.emit(f"Profil geri alındı: {base.name}")
+
+
+    def _create_game_profile(self, path: str, exe: str) -> Profile | None:
+        """Profili olmayan bir oyun öne geldiyse ona profil açar."""
+        game = detect_game(path)
+        if game is None:
+            return None
+        name, preset = game
+        # Aynı ada gelen dosya adı çakışmasın diye büyük/küçük harf duyarsız ara
+        probe = Profile(name=name).file_name.lower()
+        p = next((x for x in self.store.profiles.values() if x.file_name.lower() == probe), None)
+        if p is None:
+            # elle seçilen profilin ışık/LED ayarları korunur
+            base = self.store.get(self._manual_profile_name) or self.profile
+            p = base.clone()
+            p.name = name
+            p.exe_names = []
+            if preset is not None:
+                p.left_trigger = TriggerConfig(preset.left[0], dict(preset.left[1]))
+                p.right_trigger = TriggerConfig(preset.right[0], dict(preset.right[1]))
+        p.exe_names.append(exe)
+        self.store.save_profile(p)
+        self.log_message.emit(f"Yeni oyun profili oluşturuldu: {p.name}")
+        return p
 
     # -------------------------------------------------------------- titreşim
     def test_rumble(self, left: int, right: int, duration_ms: int = 600):

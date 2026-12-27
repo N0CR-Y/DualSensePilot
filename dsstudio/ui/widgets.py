@@ -1,9 +1,12 @@
-﻿"""Ortak arayüz bileşenleri."""
+"""Ortak arayüz bileşenleri."""
 from __future__ import annotations
+
+import math
 
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import (QColor, QPainter, QPen, QBrush, QFont, QFontMetrics, QIcon, QPixmap, QLinearGradient,
-                           QRadialGradient, QPainterPath, QPolygonF)
+                           QRadialGradient, QPainterPath, QPolygonF,
+                           QTransform)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QSlider, QVBoxLayout, QWidget,
                                QPushButton, QColorDialog, QSizePolicy, QGridLayout)
 
@@ -126,7 +129,7 @@ class Badge(QLabel):
 # ---------------------------------------------------------------------------
 #  Gerçekçi DualSense çizimi
 # ---------------------------------------------------------------------------
-CW, CH = 620.0, 400.0
+CW, CH = 620.0, 422.0
 _MIRROR_AXIS = 620.0
 
 
@@ -134,16 +137,9 @@ def _mx(pt):
     return (_MIRROR_AXIS - pt[0], pt[1])
 
 
-def _build_body() -> QPainterPath:
-    """Sağ yarıyı bezier ile tanımlayıp aynalayarak simetrik gövde üretir."""
-    start = (310.0, 98.0)
-    segs = [
-        ((380, 98), (470, 100), (512, 112)),     # üst kenar → omuz
-        ((562, 128), (596, 200), (592, 272)),    # dış kenar
-        ((588, 338), (556, 376), (522, 372)),    # sap altı
-        ((494, 368), (474, 322), (450, 292)),    # iç kenar
-        ((420, 258), (380, 262), (310, 262)),    # alt orta
-    ]
+def _symmetric(start, segs) -> QPainterPath:
+    """Sağ yarıyı bezier ile alır, aynalayarak simetrik kapalı yol üretir.
+    Başlangıç ve bitiş noktası orta eksende (x = 310) olmalıdır."""
     path = QPainterPath(QPointF(*start))
     starts = [start] + [s[2] for s in segs]
     for c1, c2, e in segs:
@@ -151,6 +147,68 @@ def _build_body() -> QPainterPath:
     for i in range(len(segs) - 1, -1, -1):
         c1, c2, _e = segs[i]
         path.cubicTo(QPointF(*_mx(c2)), QPointF(*_mx(c1)), QPointF(*_mx(starts[i])))
+    path.closeSubpath()
+    return path
+
+
+def _path(start, segs) -> QPainterPath:
+    path = QPainterPath(QPointF(*start))
+    for c1, c2, e in segs:
+        path.cubicTo(QPointF(*c1), QPointF(*c2), QPointF(*e))
+    return path
+
+
+def _mirrored(path: QPainterPath) -> QPainterPath:
+    return QTransform(-1, 0, 0, 1, _MIRROR_AXIS, 0).map(path)
+
+
+def _build_body() -> QPainterPath:
+    """Kolun dış silueti (siyah alt gövde)."""
+    return _symmetric((310.0, 96.0), [
+        ((356, 96), (398, 91), (436, 88)),       # üst kenar
+        ((482, 83), (518, 92), (536, 118)),      # omuz
+        ((560, 152), (580, 232), (592, 298)),    # sap dış kenarı
+        ((602, 356), (590, 390), (558, 392)),    # sap ucu
+        ((530, 394), (514, 372), (500, 342)),
+        ((482, 302), (466, 278), (434, 272)),    # sap iç kenarı
+        ((398, 270), (362, 282), (310, 282)),    # alt orta
+    ])
+
+
+def _build_plate() -> QPainterPath:
+    """Sağ beyaz yan kapak (sol kapak bunun aynasıdır)."""
+    path = _path((392.0, 95.0), [
+        ((408, 92), (422, 89), (436, 88)),
+        ((482, 83), (518, 92), (536, 118)),
+        ((560, 152), (580, 232), (592, 298)),
+        ((602, 356), (590, 390), (558, 392)),
+        ((536, 393), (521, 381), (511, 362)),
+        ((499, 322), (484, 270), (452, 240)),    # siyah gövdeyle dikiş
+        ((432, 222), (424, 204), (408, 191)),
+        ((390, 176), (386, 158), (389, 136)),
+    ])
+    path.closeSubpath()
+    return path
+
+
+def _build_shoulder() -> QPainterPath:
+    """Sağ R1 (üst kenarı izleyen kavisli tuş)."""
+    path = _path((420.0, 90.0), [
+        ((422, 76), (436, 70), (466, 69)),
+        ((502, 68), (524, 80), (532, 108)),
+        ((500, 92), (462, 86), (420, 90)),
+    ])
+    path.closeSubpath()
+    return path
+
+
+def _build_trigger() -> QPainterPath:
+    """Sağ R2."""
+    path = _path((432.0, 84.0), [
+        ((432, 50), (442, 34), (466, 33)),
+        ((494, 32), (512, 52), (516, 86)),
+        ((490, 74), (460, 74), (432, 84)),
+    ])
     path.closeSubpath()
     return path
 
@@ -170,6 +228,16 @@ class ControllerView(QWidget):
         self.state: P.InputState | None = None
         self.lightbar = QColor(0, 110, 255)
         self._body = _build_body()
+        self._plate = _build_plate()
+        # omuz tuşları önden yalnızca ince bir şerit olarak görünür
+        squash = QTransform().translate(0, 90).scale(1.0, 0.45).translate(0, -90)
+        self._shoulder = squash.map(_build_shoulder())
+        self._trigger = QTransform().translate(0, 14).map(squash.map(_build_trigger()))
+        self._pad = _symmetric((310.0, 99.0), [
+            ((352, 99), (384, 100), (385, 110)),
+            ((384, 140), (376, 176), (362, 180)),
+            ((348, 184), (330, 184), (310, 184)),
+        ])
         self.setMinimumSize(520, 336)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
@@ -216,17 +284,17 @@ class ControllerView(QWidget):
         p.setOpacity(1.0)
         muted = QColor(theme.MUTED)
         if connected:
-            self._text(p, QRectF(0, 380, CW, 18),
+            self._text(p, QRectF(0, 402, CW, 18),
                        f"Sol çubuk {s.lx}, {s.ly}      Sağ çubuk {s.rx}, {s.ry}", 12, False, muted)
         else:
-            self._text(p, QRectF(0, 380, CW, 18),
+            self._text(p, QRectF(0, 402, CW, 18),
                        "Kol bağlı değil. PS tuşuna bas ya da USB ile tak.", 12, False, muted)
         p.end()
 
     # -- parçalar ---------------------------------------------------------
     def _draw_shadow(self, p: QPainter):
         p.save()
-        p.translate(310, 376)
+        p.translate(310, 394)
         p.scale(1.0, 0.09)
         g = QRadialGradient(QPointF(0, 0), 270)
         g.setColorAt(0.0, QColor(0, 0, 0, 150))
@@ -238,110 +306,129 @@ class ControllerView(QWidget):
 
     def _draw_triggers(self, p: QPainter, s: P.InputState):
         acc = self._accent()
-        for x, val, label in ((136.0, s.l2, "L2"), (416.0, s.r2, "R2")):
-            rect = QRectF(x, 46, 68, 62)
-            path = QPainterPath()
-            path.addRoundedRect(rect, 18, 18)
-            g = QLinearGradient(0, 46, 0, 108)
-            g.setColorAt(0, QColor("#505670"))
-            g.setColorAt(1, QColor("#1d2030"))
-            p.setPen(QPen(QColor(0, 0, 0, 140), 1.3))
+        for path, val, label in ((_mirrored(self._trigger), s.l2, "L2"), (self._trigger, s.r2, "R2")):
+            r = path.boundingRect()
+            g = QLinearGradient(r.topLeft(), r.bottomLeft())
+            g.setColorAt(0.0, QColor("#57525f"))
+            g.setColorAt(0.25, QColor("#2c2834"))
+            g.setColorAt(1.0, QColor("#0d0b11"))
+            p.setPen(QPen(QColor(255, 255, 255, 55), 1.1))
             p.setBrush(g)
             p.drawPath(path)
             frac = max(0.0, min(1.0, val / 255.0))
             if frac > 0:
                 p.save()
                 p.setClipPath(path)
-                gg = QLinearGradient(0, 46, 0, 108)
-                gg.setColorAt(0, acc.lighter(130))
-                gg.setColorAt(1, acc)
-                p.setPen(Qt.NoPen)
-                p.setBrush(gg)
-                p.drawRect(QRectF(x, 46, 68, 62 * frac))
+                p.fillRect(QRectF(r.left(), r.top(), r.width(), r.height() * frac), acc)
                 p.restore()
-            self._text(p, QRectF(x - 14, 24, 96, 18), f"{label}  {int(round(frac * 100))}%", 12, True)
+            self._text(p, QRectF(r.center().x() - 48, r.top() - 20, 96, 18), f"{label}  {int(round(frac * 100))}%", 12, True)
 
     def _draw_shoulders(self, p: QPainter, s: P.InputState):
         acc = self._accent()
-        for x, pressed in ((124.0, s.l1), (404.0, s.r1)):
-            rect = QRectF(x, 82, 92, 32)
-            g = QLinearGradient(0, 82, 0, 114)
+        for path, pressed in ((_mirrored(self._shoulder), s.l1), (self._shoulder, s.r1)):
+            r = path.boundingRect()
+            g = QLinearGradient(r.topLeft(), r.bottomLeft())
             if pressed:
-                g.setColorAt(0, acc.lighter(125))
+                g.setColorAt(0, acc.lighter(130))
                 g.setColorAt(1, acc)
             else:
-                g.setColorAt(0, QColor("#fdfdff"))
-                g.setColorAt(1, QColor("#c3c9d6"))
-            p.setPen(QPen(QColor(30, 35, 60, 120), 1.4))
+                g.setColorAt(0.0, QColor("#4d4857"))
+                g.setColorAt(0.3, QColor("#24202b"))
+                g.setColorAt(1.0, QColor("#0e0c12"))
+            p.setPen(QPen(QColor(255, 255, 255, 65), 1.1))
             p.setBrush(g)
-            p.drawRoundedRect(rect, 14, 14)
+            p.drawPath(path)
 
     def _draw_body(self, p: QPainter):
         body = self._body
-        # kabuk
-        g = QLinearGradient(0, 96, 0, 376)
-        g.setColorAt(0.0, QColor("#ffffff"))
-        g.setColorAt(0.35, QColor("#eceff6"))
-        g.setColorAt(0.75, QColor("#cdd3e0"))
-        g.setColorAt(1.0, QColor("#a6aec2"))
-        p.setPen(QPen(QColor(30, 35, 70, 130), 1.6))
+        # siyah alt gövde
+        g = QLinearGradient(0, 90, 0, 390)
+        g.setColorAt(0.0, QColor("#34303c"))
+        g.setColorAt(0.45, QColor("#1c1922"))
+        g.setColorAt(1.0, QColor("#0b0a0e"))
+        p.setPen(QPen(QColor(255, 255, 255, 45), 1.2))
         p.setBrush(g)
         p.drawPath(body)
 
-        p.save()
-        p.setClipPath(body)
-        gl = QLinearGradient(0, 96, 0, 210)
-        gl.setColorAt(0, QColor(255, 255, 255, 170))
-        gl.setColorAt(1, QColor(255, 255, 255, 0))
-        p.fillRect(QRectF(0, 96, CW, 114), gl)
-        # sap gölgeleri
-        for cx, x0 in ((535.0, 310.0), (85.0, 0.0)):
-            rg = QRadialGradient(QPointF(cx, 270), 150)
-            rg.setColorAt(0.55, QColor(20, 25, 60, 0))
-            rg.setColorAt(1.0, QColor(20, 25, 60, 75))
+        # beyaz yan kapaklar
+        for plate, side in ((_mirrored(self._plate), -1), (self._plate, 1)):
+            def x(v, side=side):
+                return 310 + side * (v - 310)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(0, 0, 0, 120))
+            p.drawPath(plate.translated(-side * 2.0, 2.5))
+            lg = QLinearGradient(x(440), 90, x(570), 392)
+            lg.setColorAt(0.0, QColor("#ffffff"))
+            lg.setColorAt(0.55, QColor("#e4e5ec"))
+            lg.setColorAt(1.0, QColor("#a9adbc"))
+            p.setPen(QPen(QColor(40, 36, 56, 200), 1.2))
+            p.setBrush(lg)
+            p.drawPath(plate)
             p.save()
-            p.setClipRect(QRectF(x0, 0, 310, CH), Qt.IntersectClip)
-            p.fillRect(QRectF(0, 90, CW, 300), rg)
+            p.setClipPath(plate)
+            # kenar gölgesi: yuvarlatılmış hacim
+            p.setBrush(Qt.NoBrush)
+            for step in range(16):   # ince adımlar: bantlanmasız geçiş
+                p.setPen(QPen(QColor(45, 40, 72, 5), 32 - step * 2))
+                p.drawPath(plate)
+            # sap ve omuz parlaması
+            for cx, cy, rx, ry, a in ((540, 270, 30, 92, 190), (480, 112, 56, 20, 210)):
+                p.save()
+                p.translate(x(cx), cy)
+                p.rotate(-side * 12)
+                p.scale(rx, ry)
+                rg = QRadialGradient(QPointF(0, 0), 1)
+                rg.setColorAt(0, QColor(255, 255, 255, a))
+                rg.setColorAt(1, QColor(255, 255, 255, 0))
+                p.setPen(Qt.NoPen)
+                p.setBrush(rg)
+                p.drawEllipse(QPointF(0, 0), 1, 1)
+                p.restore()
             p.restore()
-        p.restore()
-
-        # siyah orta panel
-        rr = QPainterPath()
-        rr.addRoundedRect(QRectF(188, 60, 244, 250), 40, 40)
-        panel = body.intersected(rr)
-        pg = QLinearGradient(0, 96, 0, 270)
-        pg.setColorAt(0, QColor("#2b3040"))
-        pg.setColorAt(1, QColor("#0a0c11"))
-        p.setPen(QPen(QColor(255, 255, 255, 45), 1.2))
-        p.setBrush(pg)
-        p.drawPath(panel)
 
     def _draw_touchpad(self, p: QPainter, s: P.InputState):
-        rect = QRectF(238, 108, 144, 76)
-        g = QLinearGradient(0, 108, 0, 184)
-        g.setColorAt(0, QColor("#3a4051"))
-        g.setColorAt(1, QColor("#1b1e29"))
-        p.setPen(QPen(QColor(255, 255, 255, 55), 1.3))
+        pad = self._pad
+        rect = pad.boundingRect()
+        # dokunmatik yüzeyin çevresindeki yuva
+        p.setPen(QPen(QColor("#0c0a10"), 8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(pad)
+        g = QLinearGradient(0, rect.top(), 0, rect.bottom())
+        g.setColorAt(0.0, QColor("#ffffff"))
+        g.setColorAt(0.6, QColor("#e6e7ee"))
+        g.setColorAt(1.0, QColor("#c2c5d1"))
+        p.setPen(QPen(QColor(12, 8, 20, 140), 1.0))
         p.setBrush(g)
-        p.drawRoundedRect(rect, 16, 16)
+        p.drawPath(pad)
         if s.touch_btn:
             c = self._accent()
-            c.setAlpha(95)
+            c.setAlpha(110)
             p.setPen(Qt.NoPen)
             p.setBrush(c)
-            p.drawRoundedRect(rect, 16, 16)
+            p.drawPath(pad)
+        p.save()
+        p.setClipPath(pad)
+        # ince mat doku
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(60, 55, 90, 22))
+        for row in range(int(rect.height() // 5) + 1):
+            for col in range(int(rect.width() // 5) + 1):
+                p.drawEllipse(QPointF(rect.left() + col * 5 + (row % 2) * 2.5, rect.top() + row * 5), 0.7, 0.7)
         for tp in s.touch:
             if not tp.active:
                 continue
             tx = rect.left() + tp.x / P.TOUCHPAD_W * rect.width()
             ty = rect.top() + tp.y / P.TOUCHPAD_H * rect.height()
+            c = self._accent()
             rg = QRadialGradient(QPointF(tx, ty), 22)
-            rg.setColorAt(0, QColor(255, 255, 255, 220))
-            rg.setColorAt(0.35, QColor(255, 214, 90, 200))
-            rg.setColorAt(1, QColor(255, 214, 90, 0))
+            rg.setColorAt(0, c)
+            c2 = QColor(c)
+            c2.setAlpha(0)
+            rg.setColorAt(1, c2)
             p.setPen(Qt.NoPen)
             p.setBrush(rg)
             p.drawEllipse(QPointF(tx, ty), 22, 22)
+        p.restore()
 
     def _draw_lightbar(self, p: QPainter):
         lb = QColor(self.lightbar)
@@ -349,7 +436,7 @@ class ControllerView(QWidget):
         if dark:
             lb = QColor(255, 255, 255, 30)
         else:
-            amb = QRadialGradient(QPointF(310, 146), 150)
+            amb = QRadialGradient(QPointF(310, 140), 150)
             c0 = QColor(lb)
             c0.setAlpha(60)
             c1 = QColor(lb)
@@ -365,11 +452,11 @@ class ControllerView(QWidget):
         for sign in (0, 1):
             path = QPainterPath()
             if sign == 0:
-                path.moveTo(230, 112)
-                path.quadTo(220, 147, 230, 182)
+                path.moveTo(225, 106)
+                path.quadTo(227, 148, 242, 178)
             else:
-                path.moveTo(390, 112)
-                path.quadTo(400, 147, 390, 182)
+                path.moveTo(395, 106)
+                path.quadTo(393, 148, 378, 178)
             if not dark:
                 for width, alpha in ((18, 28), (11, 60)):
                     c = QColor(lb)
@@ -383,34 +470,33 @@ class ControllerView(QWidget):
 
     def _draw_dpad(self, p: QPainter, s: P.InputState):
         acc = self._accent()
-        cx, cy = 150.0, 168.0
-        arms = [
-            (QRectF(cx - 11, cy - 34, 22, 36), s.dpad_up, [(cx, cy - 26), (cx - 5, cy - 19), (cx + 5, cy - 19)]),
-            (QRectF(cx - 11, cy - 2, 22, 36), s.dpad_down, [(cx, cy + 26), (cx - 5, cy + 19), (cx + 5, cy + 19)]),
-            (QRectF(cx - 34, cy - 11, 36, 22), s.dpad_left, [(cx - 26, cy), (cx - 19, cy - 5), (cx - 19, cy + 5)]),
-            (QRectF(cx - 2, cy - 11, 36, 22), s.dpad_right, [(cx + 26, cy), (cx + 19, cy - 5), (cx + 19, cy + 5)]),
-        ]
-        # temel gölge
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(0, 0, 0, 50))
-        for r, _pr, _t in arms:
-            p.drawRoundedRect(r.translated(1.5, 2.5), 8, 8)
-        for r, pressed, tri in arms:
-            g = QLinearGradient(r.topLeft(), r.bottomRight())
-            if pressed:
-                g.setColorAt(0, acc.lighter(130))
-                g.setColorAt(1, acc)
-            else:
-                g.setColorAt(0, QColor("#f7f8fc"))
-                g.setColorAt(1, QColor("#b9c0cf"))
-            p.setPen(QPen(QColor(30, 35, 70, 120), 1.2))
-            p.setBrush(g)
-            p.drawRoundedRect(r, 8, 8)
-        for r, pressed, tri in arms:
+        cx, cy = 154.0, 160.0
+        # yuva
+        p.setPen(QPen(QColor(20, 15, 35, 35), 1.0))
+        p.setBrush(QColor(30, 25, 50, 22))
+        p.drawEllipse(QPointF(cx, cy), 43, 43)
+        for angle, pressed in ((0, s.dpad_up), (90, s.dpad_right), (180, s.dpad_down), (270, s.dpad_left)):
+            p.save()
+            p.translate(cx, cy)
+            p.rotate(angle)
+            key = QPainterPath(QPointF(0, -7))
+            key.lineTo(10, -17)
+            key.lineTo(10, -33)
+            key.quadTo(10, -38, 5, -38)
+            key.lineTo(-5, -38)
+            key.quadTo(-10, -38, -10, -33)
+            key.lineTo(-10, -17)
+            key.closeSubpath()
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(4, 33, 27) if pressed else QColor(70, 78, 105, 190))
-            p.drawPolygon(QPolygonF([QPointF(*pt) for pt in tri]))
-
+            p.setBrush(QColor(0, 0, 0, 45))
+            p.drawPath(key.translated(1, 2))
+            p.setPen(QPen(QColor(30, 25, 55, 130), 1.1))
+            p.setBrush(acc if pressed else QColor("#f4f5f9"))
+            p.drawPath(key)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("white") if pressed else QColor("#6d6a7c"))
+            p.drawPolygon(QPolygonF([QPointF(0, -32), QPointF(-4, -26), QPointF(4, -26)]))
+            p.restore()
     def _glass_circle(self, p: QPainter, c: QPointF, r: float, pressed: bool, glow: QColor):
         if pressed:
             gc = QColor(glow)
@@ -423,19 +509,33 @@ class ControllerView(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(rg)
             p.drawEllipse(c, r + 12, r + 12)
-        g = QRadialGradient(QPointF(c.x() - r * 0.35, c.y() - r * 0.45), r * 1.6)
+        # koyu yuva, şeffaf kapak ve üstte yansıma
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(40, 34, 62, 75))
+        p.drawEllipse(QPointF(c.x(), c.y() + 1.8), r + 1.2, r + 1.2)
+        g = QRadialGradient(QPointF(c.x(), c.y() + r * 0.35), r * 1.35)
         if pressed:
             g.setColorAt(0, glow.lighter(140))
             g.setColorAt(1, glow)
         else:
             g.setColorAt(0, QColor("#ffffff"))
-            g.setColorAt(1, QColor("#b4bccd"))
-        p.setPen(QPen(QColor(30, 35, 70, 140), 1.3))
+            g.setColorAt(0.7, QColor("#eceef4"))
+            g.setColorAt(1, QColor("#b9bdcb"))
+        p.setPen(QPen(QColor(50, 44, 76, 150), 1.1))
         p.setBrush(g)
         p.drawEllipse(c, r, r)
+        shine = QLinearGradient(c.x(), c.y() - r, c.x(), c.y())
+        shine.setColorAt(0, QColor(255, 255, 255, 230))
+        shine.setColorAt(1, QColor(255, 255, 255, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(shine)
+        p.drawEllipse(QPointF(c.x(), c.y() - r * 0.45), r * 0.68, r * 0.45)
 
     def _draw_face(self, p: QPainter, s: P.InputState):
-        cx, cy, d, r = 470.0, 168.0, 31.0, 16.0
+        cx, cy, d, r = 466.0, 160.0, 30.0, 15.5
+        p.setPen(QPen(QColor(20, 15, 35, 35), 1.0))
+        p.setBrush(QColor(30, 25, 50, 22))
+        p.drawEllipse(QPointF(cx, cy), 48, 48)
         items = [
             ("tri", QPointF(cx, cy - d), s.triangle, QColor("#17b88c")),
             ("cir", QPointF(cx + d, cy), s.circle, QColor("#ec4a60")),
@@ -444,7 +544,7 @@ class ControllerView(QWidget):
         ]
         for kind, c, pressed, col in items:
             self._glass_circle(p, c, r, pressed, col)
-            sym = QColor("white") if pressed else col.darker(105)
+            sym = QColor("white") if pressed else QColor("#6f6c80")
             p.setPen(QPen(sym, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.setBrush(Qt.NoBrush)
             x, y = c.x(), c.y()
@@ -460,70 +560,92 @@ class ControllerView(QWidget):
 
     def _draw_sticks(self, p: QPainter, s: P.InputState):
         acc = self._accent()
-        for cx, cy, ax, ay, pressed in ((232.0, 224.0, s.lx, s.ly, s.l3), (388.0, 224.0, s.rx, s.ry, s.r3)):
+        for cx, cy, ax, ay, pressed in ((240.0, 232.0, s.lx, s.ly, s.l3), (380.0, 232.0, s.rx, s.ry, s.r3)):
             c = QPointF(cx, cy)
-            well = QRadialGradient(c, 42)
-            well.setColorAt(0, QColor("#05060a"))
-            well.setColorAt(0.8, QColor("#14161e"))
-            well.setColorAt(1, QColor("#2a2e3b"))
-            p.setPen(QPen(QColor(255, 255, 255, 40), 1.2))
-            p.setBrush(well)
-            p.drawEllipse(c, 41, 41)
-            dx = (ax - 128) / 128.0 * 12
-            dy = (ay - 128) / 128.0 * 12
-            cap = QPointF(cx + dx, cy + dy)
-            # gölge
+            # yuva ve metalik halka
+            ring = QLinearGradient(cx, cy - 37, cx, cy + 37)
+            ring.setColorAt(0, QColor("#05040700"))
+            ring.setColorAt(0.0, QColor("#050407"))
+            ring.setColorAt(1.0, QColor("#55505f"))
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(0, 0, 0, 110))
-            p.drawEllipse(QPointF(cap.x() + 1.5, cap.y() + 3), 28, 28)
-            g = QRadialGradient(QPointF(cap.x() - 8, cap.y() - 10), 40)
-            g.setColorAt(0, QColor("#6c7288"))
-            g.setColorAt(1, QColor("#242733"))
-            p.setPen(QPen(acc if pressed else QColor(0, 0, 0, 160), 3.0 if pressed else 1.4))
+            p.setBrush(ring)
+            p.drawEllipse(c, 37, 37)
+            p.setBrush(QColor("#09080c"))
+            p.drawEllipse(c, 33, 33)
+            dx = (ax - 128) / 128.0 * 11
+            dy = (ay - 128) / 128.0 * 11
+            cap = QPointF(cx + dx, cy + dy)
+            # çubuk boynu ve gölgesi
+            p.setBrush(QColor("#1d1a23"))
+            p.drawEllipse(QPointF(cx + dx * 0.4, cy + dy * 0.4), 20, 20)
+            p.setBrush(QColor(0, 0, 0, 150))
+            p.drawEllipse(QPointF(cap.x() + 1.0, cap.y() + 4), 27, 27)
+            # tutma halkası
+            g = QLinearGradient(cap.x(), cap.y() - 27, cap.x(), cap.y() + 27)
+            g.setColorAt(0, QColor("#625d6d"))
+            g.setColorAt(0.5, QColor("#2a2732"))
+            g.setColorAt(1, QColor("#15131a"))
+            p.setPen(QPen(acc if pressed else QColor(0, 0, 0, 190), 3.0 if pressed else 1.2))
             p.setBrush(g)
-            p.drawEllipse(cap, 28, 28)
-            p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(255, 255, 255, 38), 1.0))
-            p.drawEllipse(cap, 20, 20)
-            p.setPen(QPen(QColor(255, 255, 255, 26), 1.0))
-            p.drawEllipse(cap, 12, 12)
+            p.drawEllipse(cap, 27, 27)
+            # tırtıklar
+            p.setPen(QPen(QColor(255, 255, 255, 34), 1.1, Qt.SolidLine, Qt.RoundCap))
+            for i in range(48):
+                a = math.radians(i * 7.5)
+                p.drawLine(QPointF(cap.x() + math.cos(a) * 23, cap.y() + math.sin(a) * 23),
+                           QPointF(cap.x() + math.cos(a) * 25.5, cap.y() + math.sin(a) * 25.5))
+            # içbükey tepe: üstü karanlık, altı ışık alır
+            dg = QLinearGradient(cap.x(), cap.y() - 19, cap.x(), cap.y() + 19)
+            dg.setColorAt(0, QColor("#121016"))
+            dg.setColorAt(1, QColor("#4a4654"))
+            p.setPen(QPen(QColor(255, 255, 255, 40), 1.2))
+            p.setBrush(dg)
+            p.drawEllipse(cap, 19, 19)
 
     def _draw_center(self, p: QPainter, s: P.InputState):
         acc = self._accent()
         # create / options
-        for x, pressed in ((202.0, s.create), (409.0, s.options)):
-            r = QRectF(x, 114, 9, 24)
-            p.setPen(QPen(QColor(255, 255, 255, 60), 1.0))
-            p.setBrush(acc if pressed else QColor("#3b4153"))
-            p.drawRoundedRect(r, 4.5, 4.5)
+        for x, angle, pressed in ((208.0, -16, s.create), (412.0, 16, s.options)):
+            p.save()
+            p.translate(x, 114)
+            p.rotate(angle)
+            p.setPen(QPen(QColor(30, 25, 55, 140), 1.0))
+            p.setBrush(acc if pressed else QColor("#eef0f5"))
+            p.drawRoundedRect(QRectF(-4, -10, 8, 20), 4, 4)
+            p.restore()
+        # hoparlör delikleri
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 60))
+        for row, count in enumerate((7, 6, 5)):
+            for i in range(count):
+                p.drawEllipse(QPointF(310 + (i - (count - 1) / 2) * 7, 200 + row * 6), 1.4, 1.4)
         # PS
-        c = QPointF(310, 226)
+        c = QPointF(310, 236)
         g = QRadialGradient(QPointF(c.x() - 4, c.y() - 5), 18)
         if s.ps:
             g.setColorAt(0, acc.lighter(140))
             g.setColorAt(1, acc)
         else:
-            g.setColorAt(0, QColor("#4a5066"))
-            g.setColorAt(1, QColor("#161922"))
-        p.setPen(QPen(QColor(255, 255, 255, 70), 1.2))
+            g.setColorAt(0, QColor("#55505f"))
+            g.setColorAt(1, QColor("#17141d"))
+        p.setPen(QPen(QColor(255, 255, 255, 80), 1.2))
         p.setBrush(g)
-        p.drawEllipse(c, 13, 13)
-        self._text(p, QRectF(c.x() - 13, c.y() - 13, 26, 26), "PS", 10, True,
+        p.drawEllipse(c, 11, 11)
+        self._text(p, QRectF(c.x() - 11, c.y() - 11, 22, 22), "PS", 9, True,
                    QColor(theme.ACCENT_TEXT) if s.ps else QColor(255, 255, 255, 220))
         # mikrofon tuşu + LED
         muted = s.mic_muted
-        r = QRectF(297, 251, 26, 10)
-        p.setPen(QPen(QColor(255, 255, 255, 50), 1.0))
-        p.setBrush(QColor("#ff9d3d") if (muted or s.mic_btn) else QColor("#2e3342"))
-        p.drawRoundedRect(r, 5, 5)
+        r = QRectF(298, 258, 24, 8)
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1.0))
+        p.setBrush(QColor("#ff9d3d") if (muted or s.mic_btn) else QColor("#34303d"))
+        p.drawRoundedRect(r, 4, 4)
         if muted:
-            rg = QRadialGradient(r.center(), 20)
+            rg = QRadialGradient(r.center(), 18)
             rg.setColorAt(0, QColor(255, 157, 61, 120))
             rg.setColorAt(1, QColor(255, 157, 61, 0))
             p.setPen(Qt.NoPen)
             p.setBrush(rg)
-            p.drawEllipse(r.center(), 20, 20)
-
+            p.drawEllipse(r.center(), 18, 18)
 
 # ---------------------------------------------------------------------------
 class StatusStrip(QWidget):
