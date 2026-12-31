@@ -163,6 +163,37 @@ class ControllerService(QObject):
         """UI profil nesnesini yerinde değiştirdiğinde çağrılır."""
         self.apply_profile(self.profile, save_active=False)
 
+    def rename_profile(self, old: str, name: str) -> None:
+        """Profilin adını değiştirir; serviste adıyla hatırlanan her yeri de günceller."""
+        src = self.store.get(old)
+        if src is None:
+            return
+        p = src.clone()
+        p.name = name
+        # save_profile eski adı silerken etkin profil ayarını başkasına kaydırır
+        was_saved_active = self.store.settings.active_profile == old
+        self.store.save_profile(p, old_name=old)
+        if was_saved_active:
+            self.store.settings.active_profile = name
+            self.store.save_settings()
+        if self.profile.name == old:
+            self.profile.name = name
+        if self._manual_profile_name == old:
+            self._manual_profile_name = name
+        if self._auto_profile_name == old:
+            self._auto_profile_name = name
+        self.profile_changed.emit(self.profile.name)
+
+    def delete_profile(self, name: str) -> None:
+        self.store.delete_profile(name)
+        if self.profile.name == name:
+            self.apply_profile(self.store.active.clone())
+            return
+        if self._manual_profile_name == name:
+            # oyun profili açıkken silindi: çıkışta dönülecek profil kalsın
+            self._manual_profile_name = self.store.active.name
+        self.profile_changed.emit(self.profile.name)
+
     def set_trigger(self, side: str, mode: str, params: dict):
         tc = self.profile.left_trigger if side == "left" else self.profile.right_trigger
         tc.mode = mode

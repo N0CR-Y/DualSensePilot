@@ -171,14 +171,7 @@ class ProfilesPage(PageBase):
         name = (name or "").strip()
         if not ok or not name or name == src.name or name in self.service.store.profiles:
             return
-        old = src.name
-        p = src.clone()
-        p.name = name
-        self.service.store.save_profile(p, old_name=old)
-        if self.service.profile.name == old:
-            self.service.profile.name = name
-            self.service.store.settings.active_profile = name
-            self.service.store.save_settings()
+        self.service.rename_profile(src.name, name)
         self._reload_list()
 
     def _delete(self):
@@ -187,9 +180,7 @@ class ProfilesPage(PageBase):
             return
         if QMessageBox.question(self, "Sil", f"'{src.name}' profili silinsin mi?") != QMessageBox.Yes:
             return
-        self.service.store.delete_profile(src.name)
-        if self.service.profile.name == src.name:
-            self.service.apply_profile(self.service.store.active.clone())
+        self.service.delete_profile(src.name)
         self._reload_list()
 
     # -- exe listesi -----------------------------------------------------
