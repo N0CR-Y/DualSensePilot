@@ -50,17 +50,12 @@ EN: dict[str, str] = {
     "'DualSense Wireless Controller' olarak eşleştir.":
         "If the controller does not show up, press PS to wake it or connect with USB. For Bluetooth, pair it "
         "as 'DualSense Wireless Controller' in Windows settings.",
-    "Canlı görünüm": "Live view", "Önden görünüş": "Front view",
+    "Canlı görünüm": "Live view",
     "Sensörler ve dokunmatik yüzey": "Sensors and touchpad", "Dokunma: -": "Touch: -", "Dokunma: ": "Touch: ",
     "Tetik efekt durumu: -": "Trigger effect state: -",
     "Tetik efekt durumu: L2 0x{l:02X}  R2 0x{r:02X}": "Trigger effect state: L2 0x{l:02X}  R2 0x{r:02X}",
     "Pil": "Battery", "Yazılım": "Firmware", "Rapor hızı": "Report rate", "Ses": "Audio",
     "Jir X": "Gyro X", "Jir Y": "Gyro Y", "Jir Z": "Gyro Z", "İvm X": "Acc X", "İvm Y": "Acc Y", "İvm Z": "Acc Z",
-    "Sürükle: döndür · Tekerlek: yakınlaştır": "Drag: rotate · Wheel: zoom",
-    "Sürükle: döndür · Tekerlek: yakınlaştır · Çift tık: önden görünüş":
-        "Drag: rotate · Wheel: zoom · Double-click: front view",
-    "L2 %{l2}   R2 %{r2}   ·   Sol çubuk {lx}, {ly}   Sağ çubuk {rx}, {ry}":
-        "L2 {l2}%   R2 {r2}%   ·   Left stick {lx}, {ly}   Right stick {rx}, {ry}",
     "Pil hatası / anormal sıcaklık": "Battery error / abnormal temperature", "Dolu": "Full",
     "Kulaklık": "Headphones", "Mikrofon": "Microphone", "(sessiz)": "(muted)", "Yok": "None",
     # -- ışık

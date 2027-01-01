@@ -63,7 +63,7 @@ Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256
 | **Sese göre efekt** | Bilgisayarın ses seviyesine göre titreşim ve/veya ışık (varsayılan kapalı; açıkken oyunun titreşimini ezer). |
 | **Dil** | Türkçe ve İngilizce (Ayarlar → Dil / Language, yeniden başlatınca geçerli). |
 | **Güncelleme** | Yeni sürüm çıkınca haber verir; onaylarsan indirir, SHA-256 ile doğrular, kurar ve yeniden açar. Profiller korunur. Ayarlar'dan kapatılabilir. |
-| **Durum** | Pil, şarj, yazılım sürümü, MAC, rapor hızı, fareyle döndürülebilen 3B kol üzerinde canlı tuş/çubuk/tetik görünümü, jiroskop ve dokunmatik yüzey. |
+| **Durum** | Pil, şarj, yazılım sürümü, MAC, rapor hızı, kol görseli üzerinde canlı tuş/çubuk/tetik görünümü, jiroskop ve dokunmatik yüzey. |
 
 USB ve Bluetooth bağlantılarının ikisi de desteklenir (Bluetooth'ta CRC'li tam rapor modu kullanılır).
 
@@ -129,7 +129,7 @@ dsstudio/
   core/updater.py    Güncelleme denetimi, indirme ve SHA-256 doğrulama (tek ağ kodu)
   core/games.py      Ön plandaki exe'nin oyun olup olmadığını tanır
   ui/                PySide6 arayüz (sayfalar, tema, bileşenler, tepsi)
-  ui/pad3d/          3B kol modeli ve OpenGL görünümü (gövde ağı: tools/build_pad_mesh.py)
+  ui/controller_view.py  Kol görseli üzerinde canlı tuş/çubuk/tetik görünümü
 ```
 
 Günlük dosyası: `%APPDATA%\DualSensePilot\dsstudio.log`

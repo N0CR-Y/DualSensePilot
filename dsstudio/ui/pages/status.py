@@ -4,8 +4,8 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QProgressBar, QP
 
 from ...i18n import tr
 from ...core import protocol as P
-from ..pad3d.view import Pad3DView
-from ..widgets import AxisBar, Badge, Card, ControllerView
+from ..controller_view import STAGE, ControllerView
+from ..widgets import AxisBar, Badge, Card
 from .base import PageBase
 
 
@@ -58,18 +58,9 @@ class StatusPage(PageBase):
         row.addWidget(conn)
 
         view = Card(tr("Canlı görünüm"))
-        self.view = Pad3DView()
-        self.view.failed.connect(self._use_flat_view)
+        view.setStyleSheet(f"QFrame#card {{ background: {STAGE}; }}")
+        self.view = ControllerView()
         view.add(self.view)
-        self.view_card = view
-        foot = QHBoxLayout()
-        self.lbl_values = QLabel("")
-        self.lbl_values.setObjectName("muted")
-        foot.addWidget(self.lbl_values, 1)
-        self.btn_front = QPushButton(tr("Önden görünüş"))
-        self.btn_front.clicked.connect(self.view.reset_view)
-        foot.addWidget(self.btn_front)
-        view.add_layout(foot)
         row.addWidget(view, 1)
         self.content.addLayout(row)
 
@@ -96,14 +87,6 @@ class StatusPage(PageBase):
         self.service.device_connected.connect(self._on_connected)
         self.service.device_disconnected.connect(self._on_disconnected)
         self._on_disconnected("")
-
-    def _use_flat_view(self):
-        """OpenGL açılamazsa (ör. uzak masaüstü) düz çizime dönülür."""
-        old, self.view = self.view, ControllerView()
-        self.view_card.body.replaceWidget(old, self.view)
-        old.deleteLater()
-        self.btn_front.hide()
-        self.lbl_values.hide()
 
     def _on_connected(self, label: str):
         self.badge.setText(tr("Bağlı"))
@@ -137,10 +120,7 @@ class StatusPage(PageBase):
         s = self.service.last_state
         self.view.set_state(s, self.service.output.lightbar)
         if dev is None or s is None:
-            self.lbl_values.setText(tr("Sürükle: döndür · Tekerlek: yakınlaştır"))
             return
-        self.lbl_values.setText(tr("L2 %{l2}   R2 %{r2}   ·   Sol çubuk {lx}, {ly}   Sağ çubuk {rx}, {ry}").format(
-            l2=s.l2 * 100 // 255, r2=s.r2 * 100 // 255, lx=s.lx, ly=s.ly, rx=s.rx, ry=s.ry))
         self.lbl_transport.setText("Bluetooth" if dev.is_bluetooth else "USB")
         self.battery.setValue(s.battery_percent)
         if s.battery_error:
