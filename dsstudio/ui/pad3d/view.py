@@ -5,12 +5,14 @@ import logging
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QMatrix4x4, QPainter, QPainterPath, QPolygonF, QSurfaceFormat, QVector3D
+from PySide6.QtGui import (QColor, QImage, QMatrix4x4, QPainter, QPainterPath, QPen, QPolygonF,
+                           QSurfaceFormat, QVector3D)
 from PySide6.QtOpenGL import (QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture,
                               QOpenGLVertexArrayObject)
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QSizePolicy
 
+from ...i18n import tr
 from ...core import protocol as P
 from .. import theme
 from . import mesh as M
@@ -36,39 +38,50 @@ _FS = """#version 120
 varying vec3 vn; varying vec3 vw; varying vec3 vo; varying vec3 von;
 uniform vec3 color; uniform float emissive; uniform float gloss;
 uniform float isBody; uniform sampler2D mask; uniform vec3 eye; uniform vec3 glow;
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+float wrap(vec3 n, vec3 l) { return max((dot(n, l) + 0.3) / 1.3, 0.0); }
 void main() {
-  vec3 base = color; float g = gloss;
+  vec3 base = color; float g = gloss; float ao = 1.0;
   if (isBody > 0.5) {
     vec4 m = texture2D(mask, vec2((vo.x + 310.0) / 620.0, (255.0 - vo.y) / 520.0));
-    base = mix(vec3(0.055, 0.052, 0.068), vec3(0.90, 0.91, 0.94), m.r);
-    g = mix(0.22, 0.38, m.r);
-    if (normalize(von).z > 0.35) base = mix(base, vec3(0.015), m.g);
+    base = mix(vec3(0.115, 0.122, 0.145), vec3(0.905, 0.908, 0.918), m.r);
+    g = mix(0.30, 0.38, m.r);
+    float front = smoothstep(0.15, 0.55, normalize(von).z);
+    base = mix(base, vec3(0.02), m.g * front);
+    ao = 1.0 - 0.50 * m.b * front;
   }
   vec3 n = normalize(vn);
   vec3 v = normalize(eye - vw);
   if (dot(n, v) < 0.0) n = -n;
-  vec3 l1 = normalize(vec3(-0.45, 0.65, 0.75));
-  vec3 l2 = normalize(vec3(0.75, -0.15, 0.45));
-  vec3 l3 = normalize(vec3(0.15, 0.60, -0.75));
-  float diff = 0.34 + 0.56 * max(dot(n, l1), 0.0) + 0.20 * max(dot(n, l2), 0.0) + 0.22 * max(dot(n, l3), 0.0);
-  float spec = pow(max(dot(n, normalize(l1 + v)), 0.0), 48.0) + 0.5 * pow(max(dot(n, normalize(l3 + v)), 0.0), 24.0);
-  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-  vec3 c = base * diff + vec3(spec * g) + vec3(rim * 0.16);
+  vec3 l1 = normalize(vec3(-0.30, 0.65, 0.70));
+  vec3 l2 = normalize(vec3(0.70, 0.05, 0.70));
+  vec3 l3 = normalize(vec3(0.20, 0.55, -0.80));
+  float amb = mix(0.24, 0.54, n.y * 0.5 + 0.5);
+  float diff = amb + 0.53 * wrap(n, l1) + 0.18 * wrap(n, l2) + 0.18 * max(dot(n, l3), 0.0);
+  vec3 r = reflect(-v, n);
+  float spec = 0.55 * pow(max(dot(r, l1), 0.0), 14.0) + 0.35 * pow(max(dot(r, l2), 0.0), 40.0);
+  float fres = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+  vec3 c = lin(base) * diff * ao + vec3(spec * g * g * 0.55 + fres * g * 0.22) * ao;
   float vv = 255.0 - vo.y;
-  c += glow * exp(-pow((abs(vo.x) - 112.0) / 14.0, 2.0) - pow((vv - 142.0) / 38.0, 2.0))
-       * step(0.0, vo.z) * 0.22;
+  c += lin(glow) * exp(-pow((abs(vo.x) - 103.0) / 9.0, 2.0) - pow((vv - 165.0) / 40.0, 2.0))
+       * step(0.0, vo.z) * 0.35;
+  c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
   gl_FragColor = vec4(mix(c, color, emissive), 1.0);
 }"""
 
-WHITE = (0.93, 0.94, 0.96)
-BLACK = (0.055, 0.052, 0.068)
-DARK = (0.14, 0.13, 0.17)
-RUBBER = (0.23, 0.22, 0.27)
-INK = (0.38, 0.37, 0.46)
+WHITE = (0.905, 0.908, 0.918)
+BLACK = (0.095, 0.10, 0.12)
+DARK = (0.115, 0.12, 0.14)
+RUBBER = (0.175, 0.18, 0.205)
+INK = (0.52, 0.54, 0.58)
 
-_DPAD = (0, -177.0, 175.0)
-_FACE = (178.0, 176.0, 41.0)
-_STICKS = ((-93.0, 243.0), (93.0, 243.0))
+_DPAD = S.DPAD
+_STICKS = S.STICKS
+_DPAD_ARM = ((-15, -59), (15, -59), (21, -53), (21, -32), (0, -11), (-21, -32), (-21, -53))
+
+
+def _pts(pairs):
+    return [S.px(x, py) for x, py in pairs]
 
 
 def _rgb(c: QColor):
@@ -89,75 +102,89 @@ def _build_parts() -> list[_Part]:
 
     # dokunmatik yüzey, yuvası ve iki yanındaki ışık çubuğu
     pad = S.TOUCHPAD
-    groove = [(x * 1.055, 145 + (v - 145) * 1.075) for x, v in pad]
-    add(M.puck(groove, 1.2, bevel=1.0, rings=12), BLACK)
-    add(M.puck(pad, 7.0, bevel=3.0, rings=12), WHITE, "touchpad", gloss=0.2)
+    mid = S.px(0, 96)[1]
+    groove = [(x * 1.04, mid + (v - mid) * 1.045) for x, v in pad]
+    add(M.puck(groove, 0.8, bevel=0.8, rings=14), BLACK, gloss=0.3)
+    add(M.puck(pad, 6.0, bevel=3.5, rings=14), WHITE, "touchpad", gloss=0.4)
     for side in (-1, 1):
-        add(M.ribbon([(side * x, v) for x, v in ((118, 101), (117, 125), (114, 150), (110, 170), (104, 185))],
-                     5.0, 3.0), (0.0, 0.43, 1.0), "lightbar", emissive=1.0)
+        add(M.ribbon(_pts([(side * x, py) for x, py in
+                           ((148.5, 58), (145.5, 88), (141, 115), (136.5, 140), (132, 161))]),
+                     3.4, 2.6), (0.0, 0.43, 1.0), "lightbar", emissive=1.0)
+    add(M.ribbon(_pts([(-7, 186), (7, 186)]), 2.2, 1.0), (0.93, 0.95, 1.0), emissive=0.9)
 
     # yön tuşları
-    _, cx, cv = _DPAD
-    arm = ((-15, -49), (15, -49), (18, -45), (18, -29), (0, -10), (-18, -29), (-18, -45))
+    cx, cv = _DPAD
+    k = S.SCALE_PX
     for key, turn in (("dpad_up", 0), ("dpad_right", 1), ("dpad_down", 2), ("dpad_left", 3)):
         def rot(x, v):
             for _i in range(turn):
                 x, v = -v, x
-            return cx + x, cv + v
-        add(M.puck([rot(*p) for p in arm], 6.0, bevel=2.5), WHITE, key, gloss=0.6)
-        add(M.puck([rot(*p) for p in ((0, -41), (6, -32), (-6, -32))], 6.5, bevel=0.3, sink=-5.5, rings=2),
-            INK, key)
+            return cx + x * k, cv + v * k
+        add(M.puck([rot(*p) for p in _DPAD_ARM], 5.5, bevel=2.5, rings=7), WHITE, key, gloss=0.75)
+        add(M.puck([rot(*p) for p in ((0, -50), (7, -41), (-7, -41))], 6.0, bevel=0.3, sink=-5.0, rings=2),
+            INK, key, gloss=0.4)
 
     # yüz tuşları ve simgeleri
-    cx, cv, d = _FACE
+    (cx, cv), d = S.FACE, S.FACE_GAP
     for key, x, v in (("triangle", cx, cv - d), ("circle", cx + d, cv),
                       ("cross", cx, cv + d), ("square", cx - d, cv)):
-        add(M.puck(M.circle(x, v, 20), 7.0, bevel=3.0, dome=1.0), WHITE, key, gloss=0.8)
+        add(M.puck(M.circle(x, v, 20.5, 48), 6.5, bevel=3.0, dome=1.5, rings=8), WHITE, key, gloss=0.85)
         if key == "triangle":
-            strokes = [[(x, v - 10), (x + 9.5, v + 6.5), (x - 9.5, v + 6.5), (x, v - 10)]]
+            strokes = [[(x, v - 11), (x + 10, v + 6.5), (x - 10, v + 6.5), (x, v - 11)]]
         elif key == "circle":
-            strokes = [M.circle(x, v, 9, 20) + M.circle(x, v, 9, 20)[:1]]
+            strokes = [M.circle(x, v, 9.5, 36) + M.circle(x, v, 9.5, 36)[:1]]
         elif key == "cross":
             strokes = [[(x - 8, v - 8), (x + 8, v + 8)], [(x + 8, v - 8), (x - 8, v + 8)]]
         else:
             strokes = [[(x - 8, v - 8), (x + 8, v - 8), (x + 8, v + 8), (x - 8, v + 8), (x - 8, v - 8)]]
         for s in strokes:
-            add(M.ribbon(s, 2.6, 8.9), INK, key + "_ink")
+            add(M.ribbon(s, 1.9, 8.5), INK, key + "_ink")
 
-    # create / options
+    # create / options ve üstlerindeki küçük baskılar
+    x0, v0 = S.CREATE
     for key, side in (("create", -1), ("options", 1)):
-        x, v = side * 134, 118
-        outline = [(x + side * 3.5 * (-1 if dv < 0 else 1) + dx, v + dv)
-                   for dx, dv in ((-5, -9), (-3, -13), (3, -13), (5, -9), (5, 9), (3, 13), (-3, 13), (-5, 9))]
-        add(M.puck(outline, 4.0), WHITE, key, gloss=0.6)
+        x, v = side * x0, v0
+        outline = [(x + dx + side * dv * -0.13, v + dv) for dx, dv in
+                   ((-6, -8), (-4.5, -11.5), (0, -13), (4.5, -11.5), (6, -8), (6, 8), (4.5, 11.5), (0, 13),
+                    (-4.5, 11.5), (-6, 8))]
+        add(M.puck(outline, 3.5), WHITE, key, gloss=0.75)
+    for dx, dv in ((-6, -4), (0, -6), (6, -4)):      # create simgesi
+        add(M.ribbon([(-x0 + dx * 0.6, v0 - 18), (-x0 + dx, v0 - 23 + dv * 0.3)], 1.4, 1.0), INK)
+    for dv in (-24, -20, -16):                       # options simgesi
+        add(M.ribbon([(x0 - 5, v0 + dv), (x0 + 5, v0 + dv)], 1.4, 1.0), INK)
 
-    # PS, mikrofon
-    add(M.puck(M.circle(0, 249, 17), 5.0, dome=1.5), DARK, "ps", gloss=0.8)
-    for stroke in ([(-8, 255), (-8, 243), (-2, 243), (-2, 249), (-8, 249)],
-                   [(9, 244), (6, 243), (3, 244), (2.5, 246.5), (4, 248.5), (7, 249.5), (8.5, 251.5), (8, 254),
-                    (5, 255), (2, 254)]):
-        add(M.ribbon(stroke, 1.8, 7.0), WHITE, "ps_ink")
-    add(M.puck([(-15, 279), (15, 279), (15, 288), (-15, 288)], 3.5), DARK, "mic", gloss=0.6)
-    add(M.ribbon([(-7, 297), (7, 297)], 2.5, 1.0), DARK, "mic_led")
+    # PS logosu ve mikrofon tuşu
+    x, v = S.PS
+    add(M.puck(M.circle(x, v + 1, 16, 40), 1.0, bevel=0.8), BLACK, "ps", gloss=0.5)
+    logo = ([(-2, 12), (-2, -15), (6, -12), (9, -7), (8, -1), (4, -2), (4, -8)],
+            [(-5, 2), (-16, 7), (-14, 11), (-5, 13)],
+            [(6, 4), (13, 2), (17, 5), (13, 8), (5, 11)])
+    for stroke in logo:
+        add(M.ribbon([(x + a, v + b) for a, b in stroke], 2.6, 2.0), (0.36, 0.38, 0.43), "ps_ink")
+    x, v = S.MIC
+    add(M.puck([(x - 12, v - 2), (x - 10, v - 4), (x + 10, v - 4), (x + 12, v - 2), (x + 12, v + 2),
+                (x + 10, v + 4), (x - 10, v + 4), (x - 12, v + 2)], 2.5, bevel=1.5),
+        (0.30, 0.31, 0.35), "mic", gloss=0.7)
+    add(M.ribbon([(x - 2, v + 13), (x + 2, v + 13)], 3.5, 1.0), (0.30, 0.31, 0.35), "mic_led")
 
     # çubuklar: sabit yuva + hareketli gövde
-    ring = M.lathe([(45, -6), (44, 2.5), (41, 4), (38, 1), (30, -4), (0, -4)])
+    ring = M.lathe([(44, -6), (43, 1.5), (41, 3), (38.5, 1.5), (34, -4), (0, -4)], 72)
     for side, key in enumerate(("lstick", "rstick")):
-        add(ring, BLACK, key + "_well", gloss=0.5)
-        add(M.lathe([(19, -8), (16, 4), (16, 15)]), DARK, key)
-        add(M.lathe([(16, 14), (27, 15), (32.5, 18), (34, 23), (33, 27), (30, 29.5), (26, 29),
-                     (24, 26.5), (15, 23.5), (0, 22.5)]), RUBBER, key + "_cap", gloss=0.22)
-        add(M.lathe([(27.5, 29.8), (26.5, 31), (25, 29.2)]), INK, key, gloss=0.5)
+        add(ring, BLACK, key + "_well", gloss=0.75)
+        add(M.lathe([(19, -8), (16, 4), (16, 15)]), DARK, key, gloss=0.6)
+        add(M.lathe([(16, 14), (26, 15), (31.5, 17.5), (33.5, 22), (33, 26), (31, 28.5), (27.5, 29),
+                     (25.5, 27.5), (22, 24.5), (12, 23), (0, 22.5)], 72), RUBBER, key + "_cap", gloss=0.35)
+        add(M.lathe([(30.5, 28.6), (29, 30.2), (27.5, 29)], 72), (0.30, 0.31, 0.35), key, gloss=0.7)
 
     # omuz tuşları ve tetikler
-    bumper = ((134, 96), (142, 86), (160, 82), (184, 83), (206, 89), (219, 99), (221, 108), (203, 101),
-              (180, 95), (156, 94))
+    bumper = _pts(((174, 50), (177, 17), (192, 5), (238, 4), (264, 11), (276, 24), (279, 52), (240, 40),
+                   (205, 34)))
     trigger = ((-30, 92), (-42, 86), (-54, 87), (-63, 93), (-69, 104), (-72, 117), (-71, 130), (-66, 137),
                (-60, 134), (-57, 122), (-50, 112), (-32, 106))
     for side, b_key, t_key in ((-1, "l1", "l2"), (1, "r1", "r2")):
-        add(M.prism([(side * x, S.V0 - v) for x, v in bumper], "z", -40, 14), DARK, b_key, gloss=0.6)
-        lo, hi = sorted((side * 154, side * 208))
-        add(M.prism([(z, S.V0 - v) for z, v in trigger], "x", lo, hi, 11.0), DARK, t_key, gloss=0.6)
+        add(M.prism([(side * x, S.V0 - v) for x, v in bumper], "z", -36, 14, 12.0), DARK, b_key, gloss=0.8)
+        lo, hi = sorted((side * 147, side * 201))
+        add(M.prism([(z, S.V0 - v) for z, v in trigger], "x", lo, hi, 18.0), DARK, t_key, gloss=0.8)
 
     # üstte USB-C, altta kulaklık girişi
     add(M.prism([(-17, 164.5), (17, 164.5), (17, 158), (-17, 158)], "z", -7, 7, 2.0), INK, "usb")
@@ -179,7 +206,7 @@ class Pad3DView(QOpenGLWidget):
         self.setMinimumSize(520, 380)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setCursor(Qt.OpenHandCursor)
-        self.setToolTip("Sürükle: döndür · Tekerlek: yakınlaştır · Çift tık: önden görünüş")
+        self.setToolTip(tr("Sürükle: döndür · Tekerlek: yakınlaştır · Çift tık: önden görünüş"))
         self.state: P.InputState | None = None
         self.lightbar = QColor(0, 110, 255)
         self.background = QColor("#2a2233")
@@ -191,7 +218,7 @@ class Pad3DView(QOpenGLWidget):
 
     # -- dış arayüz ------------------------------------------------------
     def reset_view(self):
-        self.yaw, self.pitch, self.zoom = 0.0, 8.0, 1.0
+        self.yaw, self.pitch, self.zoom = 0.0, 6.0, 1.0
         self.update()
 
     def set_view(self, yaw: float, pitch: float):
@@ -281,25 +308,81 @@ class Pad3DView(QOpenGLWidget):
 
     @staticmethod
     def _mask_image() -> QImage:
-        """Kırmızı = beyaz kapak, yeşil = siyah delik/baskı (ön yüz)."""
+        """Kırmızı = beyaz kapak, yeşil = siyah delik, mavi = temas gölgesi (ön yüz)."""
         k = 2
-        img = QImage(620 * k, 520 * k, QImage.Format_RGB32)
-        img.fill(QColor(0, 0, 0))
-        p = QPainter(img)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.scale(k, k)
-        p.translate(310, 0)
-        p.setPen(Qt.NoPen)
-        for side in (-1, 1):
+
+        def layer():
+            img = QImage(620 * k, 520 * k, QImage.Format_RGB32)
+            img.fill(QColor(0, 0, 0))
+            p = QPainter(img)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.scale(k, k)
+            p.translate(310, 0)
+            p.setPen(Qt.NoPen)
+            return img, p
+
+        def poly(points):
             path = QPainterPath()
-            path.addPolygon(QPolygonF([QPointF(side * x, v) for x, v in S.PLATE]))
-            p.setBrush(QColor(255, 0, 0))
+            path.addPolygon(QPolygonF([QPointF(x, v) for x, v in points]))
+            path.closeSubpath()
+            return path
+
+        plates = [poly([(side * x, v) for x, v in S.PLATE]) for side in (-1, 1)]
+        img, p = layer()
+        p.setBrush(QColor(255, 0, 0))
+        for path in plates:
             p.drawPath(path)
+        p.setCompositionMode(QPainter.CompositionMode_Plus)
         p.setBrush(QColor(0, 255, 0))
+        sx, sv = S.SPEAKER
         for row, count in enumerate((6, 5)):   # hoparlör
             for i in range(count):
-                p.drawEllipse(QPointF((i - (count - 1) / 2) * 10, 209 + row * 9), 2.6, 2.6)
-        p.drawRoundedRect(QRectF(-20, 323, 40, 4), 2, 2)
+                p.drawEllipse(QPointF(sx + (i - (count - 1) / 2) * 8, sv + row * 8), 2.1, 2.1)
+
+        # yumuşak temas gölgeleri: ayak izlerini çiz, küçültüp büyüterek bulanıklaştır
+        shade, q = layer()
+        q.setBrush(QColor(0, 0, 255))
+        drop = 3.0
+        for side in (-1, 1):
+            x, v = S.STICKS[0 if side < 0 else 1]
+            q.drawEllipse(QPointF(x, v + drop), 49, 49)
+            q.drawEllipse(QPointF(side * S.CREATE[0], S.CREATE[1] + drop), 9, 16)
+        (fx, fv), d = S.FACE, S.FACE_GAP
+        for dx, dv in ((0, -d), (d, 0), (0, d), (-d, 0)):
+            q.drawEllipse(QPointF(fx + dx, fv + dv + drop), 23, 23)
+        dx0, dv0 = S.DPAD
+        for turn in range(4):
+            arm = []
+            for x, v in _DPAD_ARM:
+                for _i in range(turn):
+                    x, v = -v, x
+                arm.append((dx0 + x * S.SCALE_PX * 1.14, dv0 + v * S.SCALE_PX * 1.14 + drop))
+            q.drawPath(poly(arm))
+        q.end()
+        w, h = shade.width(), shade.height()
+        blurred = shade.scaled(w // 14, h // 14, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).scaled(
+            w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        p.resetTransform()
+        p.drawImage(0, 0, blurred)
+
+        # kapak dikişi
+        p.scale(k, k)
+        p.translate(310, 0)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(0, 0, 120), 2.2))
+        for path in plates:
+            p.drawPath(path)
+        # tuş yuvalarının ince çizgisi
+        p.setPen(QPen(QColor(0, 0, 85), 1.6))
+        for dx, dv in ((0, -d), (d, 0), (0, d), (-d, 0)):
+            p.drawEllipse(QPointF(fx + dx, fv + dv), 22.2, 22.2)
+        for turn in range(4):
+            arm = []
+            for x, v in _DPAD_ARM:
+                for _i in range(turn):
+                    x, v = -v, x
+                arm.append((dx0 + x * S.SCALE_PX * 1.09, dv0 + v * S.SCALE_PX * 1.09))
+            p.drawPath(poly(arm))
         p.end()
         return img
 
@@ -342,12 +425,13 @@ class Pad3DView(QOpenGLWidget):
                     color, emissive = (1.0, 0.6, 0.22), 1.0
                 elif key.endswith("_ink"):
                     color, emissive = (1.0, 1.0, 1.0), 0.8
-                    m.translate(0, 0, -3)
+                    if key != "ps_ink":
+                        m.translate(0, 0, -3)
                 else:
                     color, emissive = acc, 0.25
                     if key in ("l1", "r1"):
                         m.translate(0, -5, 0)
-                    else:
+                    elif key != "ps":          # PS düz yüzeyde: içeri kayarsa kaybolur
                         m.translate(0, 0, -3 if key != "touchpad" else -2)
         return m, color, emissive
 
@@ -403,12 +487,13 @@ class Pad3DView(QOpenGLWidget):
         if self.state is None:
             return
         dot = next(p for p in self._parts if p.key == "ps")
-        cx, cy, cz = 0.0, S.V0 - 249, S.surface_z(0, 249)
+        px, pv = S.PS
+        cx, cy, cz = px, S.V0 - pv - 1, S.surface_z(px, pv)
         for t in self.state.touch:
             if not t.active:
                 continue
-            x = -100 + t.x / P.TOUCHPAD_W * 200
-            v = 101 + t.y / P.TOUCHPAD_H * 90
+            x = -95 + t.x / P.TOUCHPAD_W * 190
+            v = 100 + t.y / P.TOUCHPAD_H * 100
             m = QMatrix4x4()
             m.translate(x, S.V0 - v, S.surface_z(x, v) + 7.5)
             m.scale(0.6, 0.6, 0.25)

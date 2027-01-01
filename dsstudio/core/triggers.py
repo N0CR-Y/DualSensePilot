@@ -329,6 +329,60 @@ def build_effect(mode: str, params: dict) -> bytes:
         return off()
 
 
+def preview(mode: str, params: dict) -> tuple[list[float], bool] | None:
+    """Tetik yolunun 10 bölgesindeki kuvvet (0..1) ve titreşimli mi. Bilinemiyorsa None."""
+    spec = MODES.get(mode)
+    if spec is None or mode == "raw":
+        return None
+    q = {ps.key: ps.default for ps in spec.params}
+    q.update(params or {})
+
+    def span(start, end, level):
+        return [level if start <= i < end else 0.0 for i in range(10)]
+
+    def zones():
+        z = list(q.get("zones") or [])[:10]
+        return [_clamp(v, 0, 8) / 8 for v in z + [0] * (10 - len(z))]
+
+    if mode == "off":
+        return [0.0] * 10, False
+    if mode in ("feedback", "vibration"):
+        vib = mode == "vibration"
+        level = _clamp(q["amplitude" if vib else "strength"], 0, 8) / 8
+        if vib and not q["frequency"]:
+            level = 0.0
+        return span(_clamp(q["position"], 0, 9), 10, level), vib
+    if mode in ("weapon", "bow"):
+        start = _clamp(q["start"], 2 if mode == "weapon" else 0, 7)
+        return span(start, _clamp(q["end"], start + 1, 8), _clamp(q["strength"], 0, 8) / 8), False
+    if mode == "slope":
+        start = _clamp(q["start"], 0, 8)
+        end = _clamp(q["end"], start + 1, 9)
+        a, b = _clamp(q["start_strength"], 1, 8), _clamp(q["end_strength"], 1, 8)
+        return [0.0 if i < start else (a + (b - a) * min(1.0, (i - start) / (end - start))) / 8
+                for i in range(10)], False
+    if mode in ("galloping", "machine"):
+        start = _clamp(q["start"], 0, 8)
+        level = 0.5 if mode == "galloping" else max(_clamp(q["amp_a"], 0, 7), _clamp(q["amp_b"], 0, 7)) / 7
+        if not q["frequency"]:
+            level = 0.0
+        return span(start, _clamp(q["end"], start + 1, 9) + 1, level), True
+    if mode in ("multi_feedback", "multi_vibration"):
+        return zones(), mode == "multi_vibration"
+
+    def zone(raw_value):
+        return _clamp(raw_value, 0, 255) * 10 // 256
+
+    if mode == "simple_feedback":
+        return span(zone(q["position"]), 10, _clamp(q["strength"], 0, 255) / 255), False
+    if mode == "simple_weapon":
+        return span(zone(q["start"]), zone(q["end"]) + 1, _clamp(q["strength"], 0, 255) / 255), False
+    if mode == "simple_vibration":
+        level = _clamp(q["amplitude"], 0, 255) / 255 if q["frequency"] else 0.0
+        return span(zone(q["position"]), 10, level), True
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Hazır ayarlar
 # ---------------------------------------------------------------------------

@@ -28,31 +28,57 @@ def _mirror_closed(right):
     return right + [(-x, v) for x, v in reversed(right[1:-1])]
 
 
+# Aşağıdaki ölçüler kolun 826 px genişliğindeki önden fotoğrafından okundu:
+# px = orta eksenden uzaklık, py = fotoğrafın üstünden aşağıya.
+SCALE_PX = 0.767
+
+
+def px(x: float, py: float) -> tuple[float, float]:
+    """Fotoğraf pikselini gövde koordinatına (x, v) çevirir."""
+    return x * SCALE_PX, 92.0 + (py - 18) * SCALE_PX
+
+
+def _path(start, segs, n=14):
+    return [px(*p) for p in _bezier(start, segs, n)]
+
+
 # Gövde silueti (sağ yarı)
-OUTLINE = _mirror_closed(_bezier((0, 94), [
-    ((50, 94), (90, 91), (128, 92)),
-    ((176, 88), (212, 97), (228, 120)),
-    ((250, 152), (268, 230), (276, 300)),
-    ((288, 380), (290, 468), (250, 478)),     # sap ucu
-    ((216, 486), (204, 462), (192, 434)),
-    ((172, 388), (150, 340), (118, 330)),     # sap iç kenarı
-    ((80, 322), (40, 328), (0, 328)),
+OUTLINE = _mirror_closed(_path((0, 20), [
+    ((60, 19), (120, 18), (152, 22)),
+    ((185, 30), (225, 26), (250, 34)),
+    ((278, 42), (296, 66), (303, 96)),
+    ((322, 170), (345, 270), (355, 345)),
+    ((366, 430), (360, 507), (313, 508)),     # sap ucu
+    ((281, 509), (262, 478), (240, 452)),
+    ((208, 405), (180, 356), (146, 340)),     # sap iç kenarı
+    ((120, 330), (60, 338), (0, 338)),
 ]))
 
 # Sağ beyaz yan kapak (sol kapak aynasıdır). Dış kenarı gövdeyi taşar; gövde kırpar.
-PLATE = _bezier((113, 80), [
-    ((113, 120), (104, 172), (108, 188)),
-    ((122, 205), (132, 212), (142, 229)),     # siyah orta bölümle dikiş
-    ((160, 252), (170, 268), (176, 292)),
-    ((192, 340), (210, 400), (220, 500)),
-]) + [(330, 500), (330, 60), (113, 60)]
+PLATE = _path((154, 5), [
+    ((147, 60), (138, 120), (130, 160)),
+    ((127, 178), (150, 183), (168, 197)),     # siyah orta bölümle dikiş
+    ((190, 215), (192, 238), (198, 270)),
+    ((214, 345), (254, 425), (308, 487)),
+    ((314, 495), (320, 505), (322, 530)),
+]) + [px(400, 530), px(400, -10), px(154, -10)]
 
-TOUCHPAD = _mirror_closed(_bezier((0, 93), [
-    ((45, 93), (90, 94), (111, 97)),
-    ((110, 130), (105, 165), (99, 180)),
-    ((92, 196), (80, 196), (60, 196)),
-    ((40, 196), (20, 196), (0, 196)),
+TOUCHPAD = _mirror_closed(_path((0, 12), [
+    ((55, 12), (115, 13), (148, 15)),
+    ((143, 70), (135, 125), (128, 157)),
+    ((123, 176), (112, 180), (92, 180)),
+    ((62, 181), (30, 181), (0, 181)),
 ]))
+
+# Tuş yerleşimi (fotoğraftan)
+DPAD = px(-219, 148)
+FACE = px(222, 149)
+FACE_GAP = 53 * SCALE_PX
+STICKS = (px(-117, 249), px(117, 249))
+CREATE = px(170, 70)        # |x|, v
+PS = px(-3, 239)
+MIC = px(-3, 285)
+SPEAKER = px(0, 196)
 
 
 def smooth(t: float) -> float:

@@ -10,6 +10,7 @@ from PySide6.QtGui import (QColor, QPainter, QPen, QBrush, QFont, QFontMetrics, 
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QSlider, QVBoxLayout, QWidget,
                                QPushButton, QColorDialog, QSizePolicy, QGridLayout)
 
+from ..i18n import tr
 from ..core import protocol as P
 from . import theme
 
@@ -92,7 +93,7 @@ class ColorButton(QPushButton):
         self.setStyleSheet(f"QPushButton {{ background: {self._color.name()}; border: 2px solid rgba(255,255,255,60%); border-radius: 10px; }}")
 
     def _pick(self):
-        c = QColorDialog.getColor(self._color, self, "Işık çubuğu rengi")
+        c = QColorDialog.getColor(self._color, self, tr("Işık çubuğu rengi"))
         if c.isValid():
             self.setColor(c)
             self.colorChanged.emit(c)
@@ -285,10 +286,10 @@ class ControllerView(QWidget):
         muted = QColor(theme.MUTED)
         if connected:
             self._text(p, QRectF(0, 402, CW, 18),
-                       f"Sol çubuk {s.lx}, {s.ly}      Sağ çubuk {s.rx}, {s.ry}", 12, False, muted)
+                       tr("Sol çubuk {lx}, {ly}      Sağ çubuk {rx}, {ry}").format(lx=s.lx, ly=s.ly, rx=s.rx, ry=s.ry), 12, False, muted)
         else:
             self._text(p, QRectF(0, 402, CW, 18),
-                       "Kol bağlı değil. PS tuşuna bas ya da USB ile tak.", 12, False, muted)
+                       tr("Kol bağlı değil. PS tuşuna bas ya da USB ile tak."), 12, False, muted)
         p.end()
 
     # -- parçalar ---------------------------------------------------------
@@ -681,7 +682,7 @@ class StatusStrip(QWidget):
         p.drawEllipse(QPointF(8, 11), 9, 9)
         p.setBrush(dot)
         p.drawEllipse(QPointF(8, 11), 4.2, 4.2)
-        text = "Bağlı" if connected else "Kol aranıyor…"
+        text = tr("Bağlı") if connected else tr("Kol aranıyor…")
         f = _font(14, True)
         p.setFont(f)
         p.setPen(QColor(theme.TEXT))
@@ -730,13 +731,13 @@ class StatusStrip(QWidget):
                 p.setBrush(QColor("white"))
                 p.drawPolygon(bolt)
             if error:
-                info = "Pil hatası"
+                info = tr("Pil hatası")
             elif full:
-                info = "Şarj oldu"
+                info = tr("Şarj oldu")
             elif charging:
-                info = "Şarj oluyor"
+                info = tr("Şarj oluyor")
             else:
-                info = "Pil ile çalışıyor"
+                info = tr("Pil ile çalışıyor")
             label = f"%{pct}  ·  {info}"
             p.setPen(QColor(theme.TEXT))
             p.setFont(_font(13, False))
@@ -744,7 +745,7 @@ class StatusStrip(QWidget):
         else:
             p.setPen(QColor(theme.MUTED))
             p.setFont(_font(12, False))
-            p.drawText(QRectF(48, by - 2, 200, 20), Qt.AlignVCenter | Qt.AlignLeft, "Pil bilgisi yok")
+            p.drawText(QRectF(48, by - 2, 200, 20), Qt.AlignVCenter | Qt.AlignLeft, tr("Pil bilgisi yok"))
         p.end()
 
 

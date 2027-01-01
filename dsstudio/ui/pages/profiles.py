@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import os
 import threading
+import time
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QFileInfo, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QMessageBox, QPushButton, QVBoxLayout, QComboBox, QDialog, QDialogButtonBox)
+                               QMessageBox, QPushButton, QVBoxLayout, QComboBox, QDialog, QDialogButtonBox,
+                               QFileDialog, QFileIconProvider)
 
 from ...core.foreground import running_process_names
 from ...core.profiles import Profile
+from ...i18n import tr
 from ..widgets import Card
 from .base import PageBase
 
@@ -25,61 +30,70 @@ class ProfilesPage(PageBase):
         row = QHBoxLayout()
         row.setSpacing(14)
 
-        lst = Card("Profiller")
+        lst = Card(tr("Profiller"))
         self.list = QListWidget()
         self.list.setMinimumHeight(260)
+        self.list.setIconSize(QSize(28, 28))
+        self._icons: dict[tuple, QIcon] = {}
         self.list.itemDoubleClicked.connect(lambda _: self._activate())
         lst.add(self.list)
         b1 = QHBoxLayout()
-        self.btn_activate = QPushButton("Etkinleştir")
+        self.btn_activate = QPushButton(tr("Etkinleştir"))
         self.btn_activate.setObjectName("primary")
         self.btn_activate.clicked.connect(self._activate)
-        self.btn_save = QPushButton("Mevcut ayarları kaydet")
+        self.btn_save = QPushButton(tr("Mevcut ayarları kaydet"))
         self.btn_save.clicked.connect(self._save_current)
         b1.addWidget(self.btn_activate)
         b1.addWidget(self.btn_save)
         b1.addStretch(1)
         lst.add_layout(b1)
         b2 = QHBoxLayout()
-        for label, fn in [("Yeni", self._new), ("Kopyala", self._duplicate), ("Yeniden adlandır", self._rename), ("Sil", self._delete)]:
+        for label, fn in [(tr("Yeni"), self._new), (tr("Kopyala"), self._duplicate), (tr("Yeniden adlandır"), self._rename), (tr("Sil"), self._delete)]:
             b = QPushButton(label)
-            if label == "Sil":
+            if label == tr("Sil"):
                 b.setObjectName("danger")
             b.clicked.connect(fn)
             b2.addWidget(b)
         b2.addStretch(1)
         lst.add_layout(b2)
+        b4 = QHBoxLayout()
+        for label, fn in [(tr("Dışa aktar"), self._export), (tr("İçe aktar"), self._import)]:
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            b4.addWidget(b)
+        b4.addStretch(1)
+        lst.add_layout(b4)
         self.lbl_active = QLabel("")
         self.lbl_active.setObjectName("muted")
         lst.add(self.lbl_active)
         row.addWidget(lst, 1)
 
-        auto = Card("Otomatik profil (oyuna göre)")
-        self.cb_auto = QCheckBox("Ön plandaki uygulamaya göre profili otomatik değiştir")
+        auto = Card(tr("Otomatik profil (oyuna göre)"))
+        self.cb_auto = QCheckBox(tr("Ön plandaki uygulamaya göre profili otomatik değiştir"))
         self.cb_auto.toggled.connect(self._auto_toggled)
         auto.add(self.cb_auto)
-        self.cb_create = QCheckBox("Yeni oyun açılınca profilini kendiliğinden oluştur")
-        self.cb_create.setToolTip("Hazır listedeki oyunlar önerilen tetik ayarıyla, Steam / Epic / Xbox / GOG / "
-                                  "EA / Ubisoft klasöründen açılan diğer oyunlar mevcut ayarlarınla kaydedilir.")
+        self.cb_create = QCheckBox(tr("Yeni oyun açılınca profilini kendiliğinden oluştur"))
+        self.cb_create.setToolTip(tr("Hazır listedeki oyunlar önerilen tetik ayarıyla, Steam / Epic / Xbox / GOG / "
+                                  "EA / Ubisoft klasöründen açılan diğer oyunlar mevcut ayarlarınla kaydedilir."))
         self.cb_create.toggled.connect(self._create_toggled)
         auto.add(self.cb_create)
-        auto.add(QLabel("Seçili profile bağlı uygulamalar (exe adı):"))
+        auto.add(QLabel(tr("Seçili profile bağlı uygulamalar (exe adı):")))
         self.exe_list = QListWidget()
         self.exe_list.setMinimumHeight(160)
         auto.add(self.exe_list)
         b3 = QHBoxLayout()
-        ba = QPushButton("Çalışan uygulamadan ekle")
+        ba = QPushButton(tr("Çalışan uygulamadan ekle"))
         ba.clicked.connect(self._add_running)
-        bm = QPushButton("Elle ekle")
+        bm = QPushButton(tr("Elle ekle"))
         bm.clicked.connect(self._add_manual)
-        br = QPushButton("Kaldır")
+        br = QPushButton(tr("Kaldır"))
         br.clicked.connect(self._remove_exe)
         b3.addWidget(ba)
         b3.addWidget(bm)
         b3.addWidget(br)
         b3.addStretch(1)
         auto.add_layout(b3)
-        note = QLabel("Örnek: 'eldenring.exe', 'cs2.exe'. Oyun kapanınca elle seçtiğin profile geri dönülür.")
+        note = QLabel(tr("Örnek: 'eldenring.exe', 'cs2.exe'. Oyun kapanınca elle seçtiğin profile geri dönülür."))
         note.setObjectName("muted")
         note.setWordWrap(True)
         auto.add(note)
@@ -102,8 +116,15 @@ class ProfilesPage(PageBase):
         cur = self._selected_name()
         self.list.blockSignals(True)
         self.list.clear()
-        for name in self.service.store.profiles:
-            self.list.addItem(name)
+        # son oynananlar üstte, diğerleri eski sırasıyla
+        profiles = list(self.service.store.profiles.values())
+        for p in sorted(profiles, key=lambda p: -p.last_used):
+            self.list.addItem(p.name)
+            item = self.list.item(self.list.count() - 1)
+            item.setIcon(self._icon(p))
+            if p.last_used:
+                when = time.strftime("%d.%m.%Y %H:%M", time.localtime(p.last_used))
+                item.setToolTip(tr("Son oynama: {}").format(when))
         target = cur or self.service.profile.name
         items = self.list.findItems(target, Qt.MatchExactly)
         if items:
@@ -111,8 +132,64 @@ class ProfilesPage(PageBase):
         elif self.list.count():
             self.list.setCurrentRow(0)
         self.list.blockSignals(False)
-        self.lbl_active.setText(f"Etkin profil: {self.service.profile.name}")
+        self.lbl_active.setText(tr("Etkin profil: {}").format(self.service.profile.name))
         self._load_exe_list()
+
+    def _icon(self, p: Profile) -> QIcon:
+        """Oyunun kendi simgesi; yoksa adın baş harfi."""
+        key = (p.name, p.exe_path)
+        icon = self._icons.get(key)
+        if icon is not None:
+            return icon
+        if p.exe_path and os.path.isfile(p.exe_path):
+            icon = QFileIconProvider().icon(QFileInfo(p.exe_path))
+        if icon is None or icon.isNull():
+            pm = QPixmap(64, 64)
+            pm.fill(Qt.transparent)
+            q = QPainter(pm)
+            q.setRenderHint(QPainter.Antialiasing)
+            q.setPen(Qt.NoPen)
+            q.setBrush(QColor.fromHsv(sum(map(ord, p.name)) * 37 % 360, 130, 150))
+            q.drawRoundedRect(2, 2, 60, 60, 16, 16)
+            font = QFont()
+            font.setPixelSize(32)
+            font.setBold(True)
+            q.setFont(font)
+            q.setPen(QColor("white"))
+            q.drawText(pm.rect(), Qt.AlignCenter, p.name[:1].upper())
+            q.end()
+            icon = QIcon(pm)
+        self._icons[key] = icon
+        return icon
+
+    def _export(self):
+        p = self._selected_profile()
+        if p is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, tr("Profili dışa aktar"), p.file_name,
+                                              tr("Profil dosyası (*.json)"))
+        if not path:
+            return
+        try:
+            self.service.store.export_profile(p.name, path)
+        except OSError as e:
+            QMessageBox.warning(self, tr("Profil"), tr("Dışa aktarılamadı: {}").format(e))
+            return
+        self.window().statusBar().showMessage(tr("Dışa aktarıldı: {}").format(p.name), 3000)
+
+    def _import(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Profili içe aktar"), "", tr("Profil dosyası (*.json)"))
+        if not path:
+            return
+        try:
+            p = self.service.store.import_profile(path)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, tr("Profil"), tr("İçe aktarılamadı: {}").format(tr(str(e))))
+            return
+        # sol menü ve tepsi listesi de yenilensin
+        self.service.profile_changed.emit(self.service.profile.name)
+        self.list.setCurrentItem(self.list.findItems(p.name, Qt.MatchExactly)[0])
+        self.window().statusBar().showMessage(tr("İçe aktarıldı: {}").format(p.name), 3000)
 
     def _selected_name(self) -> str | None:
         it = self.list.currentItem()
@@ -127,7 +204,7 @@ class ProfilesPage(PageBase):
         if p is None:
             return
         self.service.apply_profile(p.clone())
-        self.window().statusBar().showMessage(f"Profil etkinleştirildi: {p.name}", 3000)
+        self.window().statusBar().showMessage(tr("Profil etkinleştirildi: {}").format(p.name), 3000)
 
     def _save_current(self):
         p = self.service.profile
@@ -135,15 +212,15 @@ class ProfilesPage(PageBase):
         self.service.store.settings.active_profile = p.name
         self.service.store.save_settings()
         self._reload_list()
-        self.window().statusBar().showMessage(f"Kaydedildi: {p.name}", 3000)
+        self.window().statusBar().showMessage(tr("Kaydedildi: {}").format(p.name), 3000)
 
     def _new(self):
-        name, ok = QInputDialog.getText(self, "Yeni profil", "Profil adı:")
+        name, ok = QInputDialog.getText(self, tr("Yeni profil"), tr("Profil adı:"))
         name = (name or "").strip()
         if not ok or not name:
             return
         if name in self.service.store.profiles:
-            QMessageBox.warning(self, "Profil", "Bu adda bir profil zaten var.")
+            QMessageBox.warning(self, tr("Profil"), tr("Bu adda bir profil zaten var."))
             return
         p = Profile(name=name)
         self.service.store.save_profile(p)
@@ -154,7 +231,7 @@ class ProfilesPage(PageBase):
         src = self._selected_profile()
         if src is None:
             return
-        name, ok = QInputDialog.getText(self, "Profili kopyala", "Yeni ad:", text=src.name + " (kopya)")
+        name, ok = QInputDialog.getText(self, tr("Profili kopyala"), tr("Yeni ad:"), text=src.name + tr(" (kopya)"))
         name = (name or "").strip()
         if not ok or not name or name in self.service.store.profiles:
             return
@@ -167,7 +244,7 @@ class ProfilesPage(PageBase):
         src = self._selected_profile()
         if src is None:
             return
-        name, ok = QInputDialog.getText(self, "Yeniden adlandır", "Yeni ad:", text=src.name)
+        name, ok = QInputDialog.getText(self, tr("Yeniden adlandır"), tr("Yeni ad:"), text=src.name)
         name = (name or "").strip()
         if not ok or not name or name == src.name or name in self.service.store.profiles:
             return
@@ -178,7 +255,7 @@ class ProfilesPage(PageBase):
         src = self._selected_profile()
         if src is None:
             return
-        if QMessageBox.question(self, "Sil", f"'{src.name}' profili silinsin mi?") != QMessageBox.Yes:
+        if QMessageBox.question(self, tr("Sil"), tr("'{}' profili silinsin mi?").format(src.name)) != QMessageBox.Yes:
             return
         self.service.delete_profile(src.name)
         self._reload_list()
@@ -207,7 +284,7 @@ class ProfilesPage(PageBase):
         self._load_exe_list()
 
     def _add_manual(self):
-        name, ok = QInputDialog.getText(self, "Uygulama ekle", "Exe adı (ör. oyun.exe):")
+        name, ok = QInputDialog.getText(self, tr("Uygulama ekle"), tr("Exe adı (ör. oyun.exe):"))
         if ok:
             self._add_exe(name)
 
@@ -230,12 +307,12 @@ class ProfilesPage(PageBase):
         self._running_query_active = False
         QApplication.restoreOverrideCursor()
         if not names:
-            QMessageBox.information(self, "Uygulama", "Çalışan uygulama listesi alınamadı.")
+            QMessageBox.information(self, tr("Uygulama"), tr("Çalışan uygulama listesi alınamadı."))
             return
         dlg = QDialog(self)
-        dlg.setWindowTitle("Çalışan uygulamadan ekle")
+        dlg.setWindowTitle(tr("Çalışan uygulamadan ekle"))
         lay = QVBoxLayout(dlg)
-        lay.addWidget(QLabel("Önce oyunu başlat, sonra listeden seç:"))
+        lay.addWidget(QLabel(tr("Önce oyunu başlat, sonra listeden seç:")))
         cb = QComboBox()
         cb.setEditable(True)
         cb.addItems(names)

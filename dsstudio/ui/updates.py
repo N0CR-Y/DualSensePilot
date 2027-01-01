@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMessageBox, QProgressDialog
 
+from ..i18n import tr
 from .. import __version__
 from ..core import updater
 
@@ -40,7 +41,7 @@ class UpdateController(QObject):
         if self._busy:
             return
         self._busy = True
-        self.status.emit("Güncellemeler denetleniyor…")
+        self.status.emit(tr("Güncellemeler denetleniyor…"))
 
         def work():
             try:
@@ -55,36 +56,38 @@ class UpdateController(QObject):
         self._busy = False
         if info is None:
             log.info("güncelleme denetimi başarısız: %s", err)
-            self.status.emit(f"Denetlenemedi: {err}")
+            self.status.emit(tr("Denetlenemedi: {}").format(err))
             if not silent:
-                QMessageBox.warning(self.window, "Güncelleme", f"Güncellemeler denetlenemedi.\n\n{err}")
+                QMessageBox.warning(self.window, tr("Güncelleme"), tr("Güncellemeler denetlenemedi.\n\n{}").format(err))
             return
         if not info.is_newer:
-            self.status.emit("En yeni sürüm kullanılıyor.")
+            self.status.emit(tr("En yeni sürüm kullanılıyor."))
             if not silent:
-                QMessageBox.information(self.window, "Güncelleme",
-                                        f"En yeni sürümü kullanıyorsun (v{__version__}).")
+                QMessageBox.information(self.window, tr("Güncelleme"),
+                                        tr("En yeni sürümü kullanıyorsun (v{}).").format(__version__))
             return
-        self.status.emit(f"Yeni sürüm var: v{info.version}")
+        self.status.emit(tr("Yeni sürüm var: v{}").format(info.version))
         if silent and self.store.settings.skipped_version == info.version:
             return
         self._offer(info, silent)
 
     def _offer(self, info: updater.ReleaseInfo, silent: bool):
         box = QMessageBox(self.window)
-        box.setWindowTitle("Güncelleme var")
+        box.setWindowTitle(tr("Güncelleme var"))
         box.setIcon(QMessageBox.Information)
         if updater.can_self_update():
-            box.setText(f"DualSensePilot v{info.version} hazır (şu an v{__version__}).\n\n"
-                        "Şimdi güncellersen kurulum dosyası indirilir, doğrulanır ve kurulur; "
-                        "uygulama kapanıp yeni sürümle yeniden açılır. Profillerin korunur.")
-            b_now = box.addButton("Şimdi güncelle", QMessageBox.AcceptRole)
+            box.setText(tr("DualSensePilot v{new} hazır (şu an v{cur}).\n\n"
+                           "Şimdi güncellersen kurulum dosyası indirilir, doğrulanır ve kurulur; "
+                           "uygulama kapanıp yeni sürümle yeniden açılır. Profillerin korunur.").format(
+                            new=info.version, cur=__version__))
+            b_now = box.addButton(tr("Şimdi güncelle"), QMessageBox.AcceptRole)
         else:
-            box.setText(f"DualSensePilot v{info.version} hazır (şu an v{__version__}).\n\n"
-                        "Kaynaktan çalıştırıyorsun; yeni sürümü sürümler sayfasından indirebilirsin.")
-            b_now = box.addButton("Sürümler sayfasını aç", QMessageBox.AcceptRole)
-        b_skip = box.addButton("Bu sürümü atla", QMessageBox.RejectRole) if silent else None
-        box.addButton("Sonra", QMessageBox.RejectRole)
+            box.setText(tr("DualSensePilot v{new} hazır (şu an v{cur}).\n\n"
+                           "Kaynaktan çalıştırıyorsun; yeni sürümü sürümler sayfasından indirebilirsin.").format(
+                            new=info.version, cur=__version__))
+            b_now = box.addButton(tr("Sürümler sayfasını aç"), QMessageBox.AcceptRole)
+        b_skip = box.addButton(tr("Bu sürümü atla"), QMessageBox.RejectRole) if silent else None
+        box.addButton(tr("Sonra"), QMessageBox.RejectRole)
         if info.notes:
             box.setDetailedText(info.notes)
         self.window.show_normal()
@@ -103,8 +106,8 @@ class UpdateController(QObject):
     def _start_download(self, info: updater.ReleaseInfo):
         self._busy = True
         self._cancel = False
-        dlg = QProgressDialog("Güncelleme indiriliyor…", "İptal", 0, 100, self.window)
-        dlg.setWindowTitle("Güncelleme")
+        dlg = QProgressDialog(tr("Güncelleme indiriliyor…"), tr("İptal"), 0, 100, self.window)
+        dlg.setWindowTitle(tr("Güncelleme"))
         dlg.setWindowModality(Qt.WindowModal)
         dlg.setMinimumDuration(0)
         dlg.setAutoClose(False)
@@ -131,9 +134,9 @@ class UpdateController(QObject):
             return
         if total > 0:
             self._dlg.setValue(min(100, int(done * 100 / total)))
-            self._dlg.setLabelText(f"Güncelleme indiriliyor… {done / 1048576:.1f} / {total / 1048576:.1f} MB")
+            self._dlg.setLabelText(tr("Güncelleme indiriliyor…") + f" {done / 1048576:.1f} / {total / 1048576:.1f} MB")
         else:
-            self._dlg.setLabelText(f"Güncelleme indiriliyor… {done / 1048576:.1f} MB")
+            self._dlg.setLabelText(tr("Güncelleme indiriliyor…") + f" {done / 1048576:.1f} MB")
 
     def _on_downloaded(self, path, err):
         self._busy = False
@@ -143,12 +146,12 @@ class UpdateController(QObject):
         if path is None:
             self.status.emit(err)
             if not self._cancel:
-                QMessageBox.warning(self.window, "Güncelleme", err)
+                QMessageBox.warning(self.window, tr("Güncelleme"), err)
             return
         try:
             updater.launch_installer(path)
         except Exception as e:  # noqa: BLE001
-            QMessageBox.warning(self.window, "Güncelleme", str(e))
+            QMessageBox.warning(self.window, tr("Güncelleme"), str(e))
             return
-        self.status.emit("Kurulum başlatıldı, uygulama kapanıyor…")
+        self.status.emit(tr("Kurulum başlatıldı, uygulama kapanıyor…"))
         QTimer.singleShot(300, self.window.quit_app)

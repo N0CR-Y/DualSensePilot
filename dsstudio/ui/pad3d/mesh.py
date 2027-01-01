@@ -133,23 +133,35 @@ def lathe(profile, n=48) -> array:
     return out
 
 
-def prism(outline, axis, lo, hi, bevel=4.0) -> array:
-    """2B çokgeni bir eksen boyunca kalınlaştırır, kenarlarını pahlar.
+def _chaikin(pts, rounds=2):
+    """Köşeleri keserek kapalı çokgeni yumuşatır."""
+    for _ in range(rounds):
+        out = []
+        for i, (u0, w0) in enumerate(pts):
+            u1, w1 = pts[(i + 1) % len(pts)]
+            out += [(u0 * 0.75 + u1 * 0.25, w0 * 0.75 + w1 * 0.25),
+                    (u0 * 0.25 + u1 * 0.75, w0 * 0.25 + w1 * 0.75)]
+        pts = out
+    return pts
+
+
+def prism(outline, axis, lo, hi, bevel=4.0, steps=6) -> array:
+    """2B çokgeni bir eksen boyunca kalınlaştırır, köşe ve kenarlarını yuvarlar.
     axis 'z': outline = (x, y); axis 'x': outline = (z, y)."""
+    outline = _chaikin(list(outline))
     cu = sum(p[0] for p in outline) / len(outline)
     cw = sum(p[1] for p in outline) / len(outline)
     size = max(8.0, sum(math.hypot(u - cu, w - cw) for u, w in outline) / len(outline))
-    inner = 1.0 - bevel / size
+    bevel = min(bevel, (hi - lo) / 2)
 
     def ring(scale, depth):
         pts = [(cu + (u - cu) * scale, cw + (w - cw) * scale) for u, w in outline]
         return [(u, w, depth) if axis == "z" else (depth, w, u) for u, w in pts]
 
+    arc = [(1.0 - bevel * (1 - math.sin(a)) / size, bevel * (1 - math.cos(a)))
+           for a in (math.pi / 2 * i / steps for i in range(steps + 1))]
+    rows = ([ring(0.0, lo)] + [ring(s, lo + d) for s, d in arc]
+            + [ring(s, hi - d) for s, d in reversed(arc)] + [ring(0.0, hi)])
     mid = (lo + hi) / 2
     center = (cu, cw, mid) if axis == "z" else (mid, cw, cu)
-    out = array("f")
-    for scale_row in ([ring(0.0, lo), ring(inner, lo)], [ring(inner, lo), ring(1, lo + bevel)],
-                      [ring(1, lo + bevel), ring(1, hi - bevel)], [ring(1, hi - bevel), ring(inner, hi)],
-                      [ring(inner, hi), ring(0.0, hi)]):
-        out += loops(scale_row, lambda p: _sub(p, center))
-    return out
+    return loops(rows, lambda p: _sub(p, center))

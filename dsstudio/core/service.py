@@ -13,8 +13,11 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from ..i18n import tr
+from . import bluetooth
 from . import protocol as P
 from . import triggers
+from .audio import PeakMeter
 from .device import DeviceInfo, DeviceWatcher, DualSenseDevice
 from .foreground import foreground_is_self, foreground_path
 from .games import detect_game
@@ -29,6 +32,8 @@ class ControllerService(QObject):
     profile_changed = Signal(str)           # etkin profil adı
     auto_profile_changed = Signal(str)      # otomatik geçiş bildirimi ("" = geri dönüldü)
     log_message = Signal(str)
+    low_battery = Signal(int)               # yüzde
+    combo_profile = Signal(str)             # koldan seçilen profil
     _disconnected_internal = Signal(str)
 
     def __init__(self, parent=None):
@@ -47,6 +52,19 @@ class ControllerService(QObject):
         self._rainbow_phase = 0.0
         self._first_write_pending = True
         self._last_input_time = 0.0
+        # pil uyarısı / koldan seçim / boşta kapatma / sese göre efekt
+        self._battery_warned = 101
+        self._blink_until = 0.0
+        self._blink_color = (255, 110, 0)
+        self._led_flash_until = 0.0
+        self._led_flash = 0
+        self._combo_prev = 0
+        self._override_exe: str | None = None
+        self._last_activity = time.monotonic()
+        self._last_sticks = (128, 128, 128, 128)
+        self._meter = PeakMeter()
+        self._audio_level = 0.0
+        self._audio_rumbling = False
         self.watcher = DeviceWatcher(self._on_device_found)
         self._connect_lock = threading.Lock()
         self._pending_info: DeviceInfo | None = None
@@ -88,32 +106,34 @@ class ControllerService(QObject):
         try:
             dev.open()
         except Exception as e:  # noqa: BLE001
-            self.log_message.emit(f"Kol açılamadı: {e}")
+            self.log_message.emit(tr("Kol açılamadı: {}").format(e))
             self.watcher.resume()
             return
         self.device = dev
+        self._last_activity = time.monotonic()
+        self._battery_warned = 101
         self._first_write_pending = True
         self._dirty = True
         fw = dev.firmware.get("update_version")
         fw_txt = f" FW 0x{fw:04X}" if fw else ""
-        self.log_message.emit(f"Bağlandı: {info.label}{fw_txt}")
+        self.log_message.emit(tr("Bağlandı: {}").format(info.label + fw_txt))
         self.device_connected.emit(info.label)
 
     def _on_disconnect(self, err):
-        reason = str(err) if err else "bağlantı kapandı"
+        reason = str(err) if err else tr("bağlantı kapandı")
         self._disconnected_internal.emit(reason)
 
     def _handle_disconnect(self, reason: str):
         if self.device is not None:
             self.device.close()
             self.device = None
-        self.log_message.emit(f"Bağlantı koptu: {reason}")
+        self.log_message.emit(tr("Bağlantı koptu: {}").format(reason))
         self.device_disconnected.emit(reason)
         self.watcher.resume()
 
     def disconnect_device(self):
         if self.device is not None:
-            self._handle_disconnect("kullanıcı tarafından kapatıldı")
+            self._handle_disconnect(tr("kullanıcı tarafından kapatıldı"))
 
     def _on_input(self, s: P.InputState):
         self._last_input_time = time.monotonic()
@@ -213,22 +233,29 @@ class ControllerService(QObject):
             return
         path = foreground_path()
         exe = os.path.basename(path)
+        # bu oyunda koldan elle profil seçildiyse oyundan çıkana kadar karışma
+        if self._override_exe is not None:
+            if exe.lower() == self._override_exe:
+                return
+            self._override_exe = None
         match = self.store.find_for_exe(exe)
         if match is None and self.store.settings.auto_create_games:
             match = self._create_game_profile(path, exe)
         if match is not None:
             if match.name != self.profile.name:
                 self._auto_profile_name = match.name
+                match.exe_path, match.last_used = path, time.time()
+                self.store.save_profile(match)
                 self.apply_profile(match.clone(), from_auto=True)
                 self.auto_profile_changed.emit(match.name)
-                self.log_message.emit(f"Otomatik profil: {match.name} ({exe})")
+                self.log_message.emit(tr("Otomatik profil: {}").format(f"{match.name} ({exe})"))
         elif self._auto_profile_name is not None:
             base = self.store.get(self._manual_profile_name)
             self._auto_profile_name = None
             if base is not None:
                 self.apply_profile(base.clone(), save_active=False)
                 self.auto_profile_changed.emit("")
-                self.log_message.emit(f"Profil geri alındı: {base.name}")
+                self.log_message.emit(tr("Profil geri alındı: {}").format(base.name))
 
 
     def _create_game_profile(self, path: str, exe: str) -> Profile | None:
@@ -251,7 +278,7 @@ class ControllerService(QObject):
                 p.right_trigger = TriggerConfig(preset.right[0], dict(preset.right[1]))
         p.exe_names.append(exe)
         self.store.save_profile(p)
-        self.log_message.emit(f"Yeni oyun profili oluşturuldu: {p.name}")
+        self.log_message.emit(tr("Yeni oyun profili oluşturuldu: {}").format(p.name))
         return p
 
     # -------------------------------------------------------------- titreşim
@@ -266,8 +293,123 @@ class ControllerService(QObject):
         self._rumble_stop_pending = True
         self._push(force=True)
 
+    # ------------------------------------------------------- koldan seçim
+    def cycle_profile(self, step: int) -> None:
+        names = list(self.store.profiles)
+        if len(names) < 2:
+            return
+        cur = names.index(self.profile.name) if self.profile.name in names else 0
+        idx = (cur + step) % len(names)
+        p = self.store.profiles[names[idx]].clone()
+        exe = os.path.basename(foreground_path()).lower()
+        if self._auto_profile_name is not None:
+            # oyun içinde: seçim bu oyun boyunca geçerli, çıkınca eski profile dönülür
+            self._override_exe = exe
+            self._auto_profile_name = p.name
+            self.apply_profile(p, from_auto=True)
+        else:
+            self._override_exe = exe
+            self.apply_profile(p)
+        # oyuncu LED'leri kaçıncı profil olduğunu kısaca gösterir (1-5)
+        self._led_flash = P.PLAYER_LED_PATTERNS[idx % 5 + 1]
+        self._led_flash_until = time.monotonic() + 2.0
+        self._dirty = True
+        self.combo_profile.emit(p.name)
+        self.log_message.emit(tr("Koldan profil seçildi: {}").format(p.name))
+
+    def _check_combo(self, s: P.InputState) -> None:
+        now = 0
+        if s.mic_btn:
+            now = -1 if s.dpad_left else 1 if s.dpad_right else 0
+        if now and now != self._combo_prev and self.store.settings.combo_switch:
+            self.cycle_profile(now)
+        self._combo_prev = now
+
+    # ------------------------------------------------------- pil ve boşta
+    def _check_battery(self, s: P.InputState) -> None:
+        if s.charging or s.battery_full:
+            self._battery_warned = 101
+            if self._blink_until:
+                self._blink_until = 0.0
+                self._dirty = True      # ışık sönük anında kalmasın
+            return
+        if s.battery_percent > 25:
+            self._battery_warned = 101
+            return
+        if not self.store.settings.low_battery_warn:
+            return
+        for level in (5, 15):       # kol pili %10'luk basamaklarla bildirir
+            if s.battery_percent <= level < self._battery_warned:
+                self._battery_warned = level
+                self._blink_color = (255, 0, 0) if level == 5 else (255, 110, 0)
+                self._blink_until = time.monotonic() + 6.0
+                self.low_battery.emit(s.battery_percent)
+                self.log_message.emit(tr("Kol pili azaldı: %{}").format(s.battery_percent))
+                return
+
+    def _is_active(self, s: P.InputState) -> bool:
+        sticks = (s.lx, s.ly, s.rx, s.ry)
+        moved = any(abs(a - b) > 12 for a, b in zip(sticks, self._last_sticks))
+        if moved:
+            self._last_sticks = sticks
+        # kayan (drift) bir çubuk sabit durur: yalnızca belirgin itme ya da hareket sayılır
+        return (moved or any(abs(v - 128) > 60 for v in sticks) or s.l2 > 20 or s.r2 > 20
+                or bool(s.buttons_pressed()) or any(t.active for t in s.touch))
+
+    def _check_idle(self, s: P.InputState) -> None:
+        now = time.monotonic()
+        if self._is_active(s):
+            self._last_activity = now
+            return
+        minutes = self.store.settings.idle_off_minutes
+        dev = self.device
+        if minutes <= 0 or dev is None or not dev.is_bluetooth or s.charging:
+            return
+        if now - self._last_activity < minutes * 60:
+            return
+        self._last_activity = now          # başarısız olursa bir süre sonra yeniden dene
+        if dev.mac and bluetooth.disconnect(dev.mac):
+            self.log_message.emit(tr("Kol {} dakika boşta kaldı, Bluetooth bağlantısı kesildi").format(minutes))
+        else:
+            self.log_message.emit(tr("Boşta kapatma başarısız: Bluetooth bağlantısı kesilemedi"))
+
+    # ------------------------------------------------------- sese göre efekt
+    def _update_audio(self) -> None:
+        st = self.store.settings
+        if st.audio_mode == "off":
+            if self._audio_level or self._audio_rumbling:
+                self._audio_level = 0.0
+                self._stop_audio_rumble()
+                self._dirty = True
+            return
+        level = min(1.0, self._meter.peak() * max(0, st.audio_gain) / 100.0)
+        level = max(level, self._audio_level * 0.85)       # hızlı yüksel, yumuşak in
+        if level < 0.04:
+            level = 0.0
+        if abs(level - self._audio_level) > 0.01 or (level == 0.0 and self._audio_level):
+            self._dirty = True
+        self._audio_level = level
+        if self._audio_rumbling and (level == 0.0 or st.audio_mode == "light"):
+            self._stop_audio_rumble()
+
+    def _stop_audio_rumble(self) -> None:
+        if self._audio_rumbling:
+            self._audio_rumbling = False
+            self._rumble_stop_pending = True
+            self._dirty = True
+
     # ------------------------------------------------------------------ çıkış
     def _compute_lightbar(self) -> tuple[int, int, int]:
+        left = self._blink_until - time.monotonic()
+        if left > 0:
+            return self._blink_color if int(left * 3) % 2 else (0, 0, 0)
+        color = self._base_lightbar()
+        if self.store.settings.audio_mode in ("light", "both"):
+            k = 0.12 + 0.88 * self._audio_level
+            return tuple(int(c * k) for c in color)
+        return color
+
+    def _base_lightbar(self) -> tuple[int, int, int]:
         p = self.profile
         mode = p.lightbar_mode
         if mode == "off":
@@ -293,6 +435,24 @@ class ControllerService(QObject):
     def _tick(self):
         if not self.connected:
             return
+        s = self.last_state
+        if s is not None:
+            self._check_combo(s)
+            self._check_battery(s)
+            self._check_idle(s)
+            if not self.connected:
+                return
+        self._update_audio()
+        now = time.monotonic()
+        if self._blink_until:
+            if now > self._blink_until:
+                self._blink_until = 0.0
+                self._dirty = True
+            elif self._compute_lightbar() != self.output.lightbar:
+                self._dirty = True
+        if self._led_flash_until and now > self._led_flash_until:
+            self._led_flash_until = 0.0
+            self._dirty = True
         p = self.profile
         if p.lightbar_mode == "rainbow":
             self._dirty = True
@@ -314,12 +474,19 @@ class ControllerService(QObject):
             return
         with self._lock:
             self.output.lightbar = self._compute_lightbar()
-            tl, tr = self._rumble_test
+            tl, tr_ = self._rumble_test
+            st = self.store.settings
+            if not (tl or tr_) and st.audio_mode in ("rumble", "both") and self._audio_level > 0:
+                tl = int(self._audio_level ** 2 * 210)
+                tr_ = int(self._audio_level ** 2 * 90)
+                self._audio_rumbling = True
             self.output.motor_left = tl
-            self.output.motor_right = tr
+            self.output.motor_right = tr_
+            self.output.player_leds = (self._led_flash if self._led_flash_until > time.monotonic()
+                                       else self.profile.player_leds)
             # Motorlara yalnızca test sırasında (ve testi durdururken bir kez)
             # dokun; aksi halde oyunun kendi titreşimini sıfırlarız.
-            self.output.rumble_control = bool(tl or tr) or self._rumble_stop_pending
+            self.output.rumble_control = bool(tl or tr_) or self._rumble_stop_pending
             if self._first_write_pending:
                 # varsayılan mavi ışığı kapat ki renk komutları hemen etkili olsun
                 self.output.lightbar_setup = P.LIGHTBAR_SETUP_LIGHT_OUT
@@ -341,6 +508,7 @@ class ControllerService(QObject):
         self._auto_timer.stop()
         self._connect_timer.stop()
         self.watcher.stop()
+        self._meter.close()
         if self.device is not None:
             try:
                 # Kolu nötr duruma getir: tetikler kapalı, titreşim yok, ışık söndür

@@ -7,12 +7,14 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QMainWindow, QMenu, QS
 
 from .. import APP_NAME, __version__
 from ..core.service import ControllerService
+from ..i18n import tr
 from . import theme
 from .pages.light import LightPage
 from .pages.profiles import ProfilesPage
 from .pages.rumble import RumblePage
 from .pages.settings import SettingsPage
 from .pages.status import StatusPage
+from .pages.sticks import SticksPage
 from .pages.triggers import TriggersPage
 from .sidebar import Sidebar
 from .updates import UpdateController
@@ -38,12 +40,13 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         self.pages = [
-            ("Durum", "status", StatusPage(service)),
-            ("Işık ve LED", "light", LightPage(service)),
-            ("Adaptif tetikler", "trigger", TriggersPage(service)),
-            ("Titreşim", "rumble", RumblePage(service)),
-            ("Profiller", "profiles", ProfilesPage(service)),
-            ("Ayarlar", "settings", SettingsPage(service)),
+            (tr("Durum"), "status", StatusPage(service)),
+            (tr("Işık ve LED"), "light", LightPage(service)),
+            (tr("Adaptif tetikler"), "trigger", TriggersPage(service)),
+            (tr("Titreşim"), "rumble", RumblePage(service)),
+            (tr("Çubuk testi"), "sticks", SticksPage(service)),
+            (tr("Profiller"), "profiles", ProfilesPage(service)),
+            (tr("Ayarlar"), "settings", SettingsPage(service)),
         ]
         self.sidebar = Sidebar([(name, icon) for name, icon, _ in self.pages])
         self.sidebar.page_selected.connect(self.stack.setCurrentIndex)
@@ -55,16 +58,16 @@ class MainWindow(QMainWindow):
 
         outer.addWidget(self.sidebar)
         outer.addWidget(self.stack, 1)
-        self.statusBar().showMessage("Hazır")
+        self.statusBar().showMessage(tr("Hazır"))
         self._kind = ""
         # --- tepsi
         self.tray = QSystemTrayIcon(make_app_icon(), self)
         menu = QMenu()
-        a_show = QAction("Göster", self)
+        a_show = QAction(tr("Göster"), self)
         a_show.triggered.connect(self.show_normal)
-        a_quit = QAction("Çıkış", self)
+        a_quit = QAction(tr("Çıkış"), self)
         a_quit.triggered.connect(self.quit_app)
-        self.tray_profiles = QMenu("Profil", menu)
+        self.tray_profiles = QMenu(tr("Profil"), menu)
         menu.addAction(a_show)
         menu.addMenu(self.tray_profiles)
         menu.addSeparator()
@@ -81,6 +84,8 @@ class MainWindow(QMainWindow):
         service.profile_changed.connect(self._on_profile_changed)
         service.log_message.connect(lambda m: self.statusBar().showMessage(m, 5000))
         service.auto_profile_changed.connect(self._on_auto_profile)
+        service.low_battery.connect(self._on_low_battery)
+        service.combo_profile.connect(self._on_auto_profile)
 
         self.live_timer = QTimer(self)
         self.live_timer.setInterval(33)
@@ -109,17 +114,18 @@ class MainWindow(QMainWindow):
         if s is not None and self.service.connected:
             kind = "Bluetooth" if (dev is not None and dev.is_bluetooth) else "USB"
             self.status_strip.set_status(True, kind, s.battery_percent, s.charging, s.battery_full, s.battery_error)
-            info = "şarj oluyor" if s.charging else ("şarj oldu" if s.battery_full else "pil ile")
-            self.tray.setToolTip(f"{APP_NAME} · {kind} · Pil %{s.battery_percent} ({info})")
+            info = tr("şarj oluyor") if s.charging else (tr("şarj oldu") if s.battery_full else tr("pil ile"))
+            self.tray.setToolTip(tr("{app} · {kind} · Pil %{pct} ({info})").format(
+                app=APP_NAME, kind=kind, pct=s.battery_percent, info=info))
         else:
             self.status_strip.set_status(False, "", 0, False, False, False)
 
     def _on_connected(self, label):
-        self.sidebar.lbl_hint.setText("Oyunlar kolu olduğu gibi görür")
-        self.tray.showMessage(APP_NAME, f"Kol bağlandı: {label}", QSystemTrayIcon.Information, 2500)
+        self.sidebar.lbl_hint.setText(tr("Oyunlar kolu olduğu gibi görür"))
+        self.tray.showMessage(APP_NAME, tr("Kol bağlandı: {}").format(label), QSystemTrayIcon.Information, 2500)
 
     def _on_disconnected(self, reason):
-        self.sidebar.lbl_hint.setText("DualSense bekleniyor")
+        self.sidebar.lbl_hint.setText(tr("DualSense bekleniyor"))
         self.status_strip.set_status(False, "", 0, False, False, False)
         self.tray.setToolTip(APP_NAME)
 
@@ -133,7 +139,11 @@ class MainWindow(QMainWindow):
 
     def _on_auto_profile(self, name):
         if name:
-            self.tray.showMessage(APP_NAME, f"Otomatik profil: {name}", QSystemTrayIcon.Information, 2000)
+            self.tray.showMessage(APP_NAME, tr("Etkin profil: {}").format(name), QSystemTrayIcon.Information, 2000)
+
+    def _on_low_battery(self, percent):
+        self.tray.showMessage(APP_NAME, tr("Kol pili azaldı: %{}").format(percent),
+                              QSystemTrayIcon.Warning, 5000)
 
     def _rebuild_tray_profiles(self):
         self.tray_profiles.clear()
@@ -163,7 +173,7 @@ class MainWindow(QMainWindow):
         if not self._quitting and self.service.store.settings.minimize_to_tray and self.tray.isVisible():
             ev.ignore()
             self.hide()
-            self.tray.showMessage(APP_NAME, "Arka planda çalışmaya devam ediyor. Çıkmak için tepsi simgesine sağ tıkla.",
+            self.tray.showMessage(APP_NAME, tr("Arka planda çalışmaya devam ediyor. Çıkmak için tepsi simgesine sağ tıkla."),
                                   QSystemTrayIcon.Information, 2000)
             return
         try:

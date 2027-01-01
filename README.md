@@ -1,7 +1,7 @@
 # DualSensePilot
 
 PS5 DualSense kolunu Windows'ta özelleştirmek için DualSenseX / DSX benzeri, açık kaynak bir masaüstü uygulaması.
-*(EN: open-source Windows app to customize the PS5 DualSense — adaptive triggers with per-game presets, lightbar, LEDs, rumble test, profiles. No virtual controller, no drivers. UI is Turkish.)*
+*(EN: open-source Windows app to customize the PS5 DualSense — adaptive triggers with per-game presets, lightbar, LEDs, stick test, profiles. No virtual controller, no drivers. UI in Turkish or English.)*
 
 ![Durum sayfası](docs/screenshots/durum.png)
 
@@ -29,7 +29,7 @@ PS5 DualSense kolunu Windows'ta özelleştirmek için DualSenseX / DSX benzeri, 
 | **Ne yüklenir?** | Yalnızca uygulamanın kendisi ([PyInstaller](https://pyinstaller.org) ile paketlenmiş bu depodaki kod). Sürücü, servis ya da arka plan hizmeti yok. |
 | **Neden yönetici izni (UAC)?** | Yalnızca `Program Files` altına kurmak için. Kurulumun başında "Yalnızca benim için" seçersen hiç istemez. |
 | **İnternet kullanır mı?** | **Yalnızca güncelleme denetimi için.** Açılışta GitHub'ın herkese açık API'sinden son sürümü okur (`api.github.com`); kişisel veri ya da telemetri göndermez. Ayarlar → "Açılışta yeni sürümü denetle" kapatılırsa hiç bağlanmaz. Ağ kodunun tamamı [`dsstudio/core/updater.py`](dsstudio/core/updater.py) içinde. |
-| **Ne okur/yazar?** | Kolla USB/Bluetooth HID üzerinden konuşur. Ayarlarını `%APPDATA%\DualSensePilot` altına yazar. Başka bir yere dokunmaz. |
+| **Ne okur/yazar?** | Kolla USB/Bluetooth HID üzerinden konuşur. Ayarlarını `%APPDATA%\DualSensePilot` altına yazar; profil dışa aktarırken yalnızca senin seçtiğin dosyayı yazar. "Sese göre efekt" açıksa ses çıkışının yalnızca seviyesini okur, ses kaydetmez. |
 | **Başka program çalıştırır mı?** | Windows'un `tasklist` komutunu (çalışan exe adlarını listelemek için, profil eklerken). Oyuna özel profil için ön plandaki pencerenin exe **adına** bakar; hiçbir yere göndermez. Güncellemeyi onaylarsan indirilen ve SHA-256'sı doğrulanan kurulum dosyasını çalıştırır. |
 | **Kaldırma** | Ayarlar → Uygulamalar → DualSensePilot. Geride sürücü kalmaz. |
 
@@ -57,7 +57,11 @@ Get-FileHash .\DualSensePilot_Setup.exe -Algorithm SHA256
 | **Işık çubuğu** | Sabit renk, pil seviyesine göre renk, gökkuşağı ya da kapalı. 3 parlaklık kademesi. |
 | **LED'ler** | 5 oyuncu LED'i tek tek, fade seçeneği; mikrofon LED'i (kapalı/açık/yanıp sönen) ve mikrofon susturma. |
 | **Titreşim** | Motor testi. Uygulama motorlara yalnızca test sırasında dokunur, oyunun titreşimini ezmez. Yeni yazılımlı kollarda gelişmiş titreşim otomatik. |
-| **Profiller** | Sınırsız profil; oyun öne geçtiğinde otomatik uygulanır, profili olmayan oyunlar için kendiliğinden oluşturulur. Sol menüden ve sistem tepsisinden hızlı seçim. |
+| **Profiller** | Sınırsız profil; oyun öne geçtiğinde otomatik uygulanır, profili olmayan oyunlar için kendiliğinden oluşturulur. Oyun simgeli liste, son oynanan üstte; dosyaya dışa/içe aktarma. Sol menüden ve sistem tepsisinden hızlı seçim. |
+| **Çubuk testi** | Kayma ölçümü ve dairesellik. Yalnızca gösterir, oyundaki girişi değiştirmez. |
+| **Koldan kontrol** | Mikrofon tuşu + yön tuşu sol/sağ ile profil değiştirme; pil azalınca bildirim ve yanıp sönen ışık; Bluetooth'ta boşta kalan kolu kapatma (varsayılan kapalı). |
+| **Sese göre efekt** | Bilgisayarın ses seviyesine göre titreşim ve/veya ışık (varsayılan kapalı; açıkken oyunun titreşimini ezer). |
+| **Dil** | Türkçe ve İngilizce (Ayarlar → Dil / Language, yeniden başlatınca geçerli). |
 | **Güncelleme** | Yeni sürüm çıkınca haber verir; onaylarsan indirir, SHA-256 ile doğrular, kurar ve yeniden açar. Profiller korunur. Ayarlar'dan kapatılabilir. |
 | **Durum** | Pil, şarj, yazılım sürümü, MAC, rapor hızı, fareyle döndürülebilen 3B kol üzerinde canlı tuş/çubuk/tetik görünümü, jiroskop ve dokunmatik yüzey. |
 

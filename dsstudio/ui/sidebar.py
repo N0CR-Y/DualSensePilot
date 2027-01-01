@@ -5,6 +5,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QButtonGroup, QComboBox, QFrame, QLabel, QToolButton, QVBoxLayout, QWidget
 
+from ..i18n import tr
 from .. import APP_NAME, __version__
 from . import theme
 from .widgets import StatusStrip, make_app_icon
@@ -38,6 +39,9 @@ def _glyph(kind: str, p: QPainter):
         p.drawRoundedRect(QRectF(8, 5, 8, 14), 3, 3)
         for x in (4.0, 20.0):
             p.drawLine(QPointF(x, 9), QPointF(x, 15))
+    elif kind == "sticks":        # analog çubuk
+        p.drawEllipse(QPointF(12, 12), 9, 9)
+        p.drawEllipse(QPointF(14, 10), 3.5, 3.5)
     elif kind == "profiles":      # kartlar
         p.drawRoundedRect(QRectF(3, 8, 14, 12), 3, 3)
         p.drawPolyline([QPointF(7, 4), QPointF(21, 4), QPointF(21, 16)])
@@ -109,7 +113,7 @@ class Sidebar(QWidget):
         pl = QVBoxLayout(prof)
         pl.setContentsMargins(10, 8, 10, 10)
         pl.setSpacing(4)
-        cap = QLabel("Etkin profil")
+        cap = QLabel(tr("Etkin profil"))
         cap.setObjectName("muted")
         pl.addWidget(cap)
         self.cb_profile = QComboBox()
@@ -139,7 +143,7 @@ class Sidebar(QWidget):
             lay.addWidget(b)
         self.group.button(0).setChecked(True)
 
-        self.lbl_hint = QLabel("DualSense bekleniyor")
+        self.lbl_hint = QLabel(tr("DualSense bekleniyor"))
         self.lbl_hint.setObjectName("muted")
         self.lbl_hint.setWordWrap(True)
         self.lbl_hint.setContentsMargins(6, 8, 6, 0)

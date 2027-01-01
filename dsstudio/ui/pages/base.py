@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from ...core.service import ControllerService
+from ...i18n import tr
 
 
 class PageBase(QWidget):
@@ -24,11 +25,11 @@ class PageBase(QWidget):
         self.content = QVBoxLayout(inner)
         self.content.setContentsMargins(24, 20, 24, 24)
         self.content.setSpacing(14)
-        t = QLabel(self.title)
+        t = QLabel(tr(self.title))
         t.setObjectName("pageTitle")
         self.content.addWidget(t)
         if self.subtitle:
-            s = QLabel(self.subtitle)
+            s = QLabel(tr(self.subtitle))
             s.setObjectName("muted")
             s.setWordWrap(True)
             self.content.addWidget(s)

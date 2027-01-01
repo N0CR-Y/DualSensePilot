@@ -67,6 +67,9 @@ class Profile:
     right_trigger: TriggerConfig = field(default_factory=TriggerConfig)
     # Otomatik profil
     exe_names: list = field(default_factory=list)
+    # Liste görünümü için (son çalışan oyunun yolu ve zamanı)
+    exe_path: str = ""
+    last_used: float = 0.0
 
     # -- dönüşüm ---------------------------------------------------------
     def to_dict(self) -> dict:
@@ -99,6 +102,39 @@ class Profile:
         return safe + ".json"
 
 
+EXPORT_KEY = "dualsensepilot_profile"
+
+
+def _int(value, lo: int, hi: int, default: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return default
+    return int(max(lo, min(hi, value)))
+
+
+def _sanitize(p: Profile) -> Profile:
+    """Dışarıdan gelen profilde arayüzü bozabilecek değerleri temizler."""
+    p.name = str(p.name).strip()[:60] or "profil"
+    color = list(p.lightbar_color)[:3] + [0, 0, 0]
+    p.lightbar_color = [_int(c, 0, 255, 0) for c in color[:3]]
+    p.lightbar_brightness = _int(p.lightbar_brightness, 0, 2, 0)
+    p.rainbow_speed = _int(p.rainbow_speed, 1, 100, 50)
+    p.player_leds = _int(p.player_leds, 0, 31, 4)
+    p.mic_led = _int(p.mic_led, 0, 2, 0)
+    p.exe_names = [n for n in p.exe_names if isinstance(n, str) and n.lower().endswith(".exe")
+                   and not any(c in n for c in "\\/:")][:20]
+    p.exe_path, p.last_used = "", 0.0
+    for tc in (p.left_trigger, p.right_trigger):
+        tc.mode = tc.mode if isinstance(tc.mode, str) else "off"
+        clean = {}
+        for k, v in tc.params.items():
+            if isinstance(v, list):
+                clean[k] = [_int(x, 0, 255, 0) for x in v[:11]]
+            else:
+                clean[k] = _int(v, 0, 255, 0)
+        tc.params = clean
+    return p
+
+
 @dataclass
 class Settings:
     active_profile: str = "Varsayılan"
@@ -110,6 +146,12 @@ class Settings:
     window_geometry: str = ""
     check_updates: bool = True
     skipped_version: str = ""
+    language: str = "tr"                   # tr | en
+    low_battery_warn: bool = True
+    combo_switch: bool = True              # mikrofon tuşu + sol/sağ ile profil
+    idle_off_minutes: int = 0              # 0 kapalı (yalnızca Bluetooth)
+    audio_mode: str = "off"                # off | rumble | light | both
+    audio_gain: int = 100                  # %
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -212,6 +254,32 @@ class ProfileStore:
         p = self.profiles.get(self.settings.active_profile)
         if p is None:
             p = next(iter(self.profiles.values()))
+        return p
+
+    # -- dışa / içe aktarma ---------------------------------------------
+    def export_profile(self, name: str, path) -> None:
+        d = self.profiles[name].to_dict()
+        # yol kullanıcı adını içerebilir; paylaşılan dosyaya yazılmaz
+        d.pop("exe_path", None)
+        d.pop("last_used", None)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({EXPORT_KEY: 1, "profile": d}, fh, ensure_ascii=False, indent=2)
+
+    def import_profile(self, path) -> Profile:
+        """Dosyadaki profili ekler; ad çakışırsa sonuna sayı koyar. Geçersizse ValueError."""
+        if os.path.getsize(path) > 65536:
+            raise ValueError("dosya çok büyük")
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict) or data.get(EXPORT_KEY) != 1 or not isinstance(data.get("profile"), dict):
+            raise ValueError("DualSensePilot profil dosyası değil")
+        p = _sanitize(Profile.from_dict(data["profile"]))
+        taken = {x.file_name.lower() for x in self.profiles.values()}
+        base, n = p.name, 2
+        while p.file_name.lower() in taken:
+            p.name = f"{base} ({n})"
+            n += 1
+        self.save_profile(p)
         return p
 
     def find_for_exe(self, exe_name: str) -> Profile | None:

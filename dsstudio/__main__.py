@@ -31,10 +31,14 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
     app.setStyle("Fusion")
 
+    from .i18n import set_language, tr
+    from .core.profiles import ProfileStore
+    set_language(ProfileStore().settings.language)
+
     # tek örnek koruması
     shm = QSharedMemory("DualSensePilot-single-instance")
     if not shm.create(1):
-        QMessageBox.information(None, "DualSensePilot", "Uygulama zaten çalışıyor (sistem tepsisine bak).")
+        QMessageBox.information(None, "DualSensePilot", tr("Uygulama zaten çalışıyor (sistem tepsisine bak)."))
         return 0
 
     from .ui import theme

@@ -23,6 +23,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..i18n import tr
 from .. import __version__
 
 log = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ def check_latest(timeout: float = 10.0) -> ReleaseInfo:
         with _open(API_LATEST, timeout) as r:
             data = json.load(r)
     except Exception as e:  # noqa: BLE001
-        raise UpdateError(f"GitHub'a ulaşılamadı: {e}") from e
+        raise UpdateError(tr("GitHub'a ulaşılamadı: {}").format(e)) from e
     tag = str(data.get("tag_name") or "")
     info = ReleaseInfo(version=tag.lstrip("vV"), tag=tag, notes=str(data.get("body") or ""),
                        page_url=str(data.get("html_url") or RELEASES_PAGE))
@@ -99,11 +100,11 @@ def can_self_update() -> bool:
 def download(info: ReleaseInfo, progress=None, cancelled=None) -> Path:
     """Kurulum dosyasını indirir ve doğrular. progress(okunan, toplam)."""
     if not info.asset_url:
-        raise UpdateError("Bu sürümde kurulum dosyası bulunamadı.")
+        raise UpdateError(tr("Bu sürümde kurulum dosyası bulunamadı."))
     if not info.asset_url.startswith(_ALLOWED_DOWNLOAD_HOSTS):
-        raise UpdateError("Beklenmeyen indirme adresi.")
+        raise UpdateError(tr("Beklenmeyen indirme adresi."))
     if not info.sha256:
-        raise UpdateError("Sürümün SHA-256 özeti yok; güvenlik için indirilmedi.")
+        raise UpdateError(tr("Sürümün SHA-256 özeti yok; güvenlik için indirilmedi."))
     out_dir = Path(tempfile.gettempdir()) / "DualSensePilot_update"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"DualSensePilot_Setup_{info.version}.exe"
@@ -115,7 +116,7 @@ def download(info: ReleaseInfo, progress=None, cancelled=None) -> Path:
             total = int(r.headers.get("Content-Length") or info.asset_size or 0)
             while True:
                 if cancelled and cancelled():
-                    raise UpdateError("İndirme iptal edildi.")
+                    raise UpdateError(tr("İndirme iptal edildi."))
                 chunk = r.read(256 * 1024)
                 if not chunk:
                     break
@@ -129,11 +130,11 @@ def download(info: ReleaseInfo, progress=None, cancelled=None) -> Path:
         raise
     except Exception as e:  # noqa: BLE001
         part.unlink(missing_ok=True)
-        raise UpdateError(f"İndirme başarısız: {e}") from e
+        raise UpdateError(tr("İndirme başarısız: {}").format(e)) from e
     got = h.hexdigest()
     if got != info.sha256:
         part.unlink(missing_ok=True)
-        raise UpdateError("İndirilen dosyanın SHA-256 özeti tutmuyor; kurulum yapılmadı.")
+        raise UpdateError(tr("İndirilen dosyanın SHA-256 özeti tutmuyor; kurulum yapılmadı."))
     out.unlink(missing_ok=True)
     part.rename(out)
     log.info("güncelleme indirildi ve doğrulandı: %s (%s)", out, got)
@@ -158,5 +159,5 @@ def launch_installer(path: Path) -> None:
     shell_execute.restype = ctypes.c_void_p
     rc = shell_execute(None, "open", str(path), params, None, 1) or 0
     if rc <= 32:
-        raise UpdateError("Kurulum başlatılamadı (izin verilmemiş olabilir).")
+        raise UpdateError(tr("Kurulum başlatılamadı (izin verilmemiş olabilir)."))
     log.info("güncelleme kurulumu başlatıldı: %s %s", path, params)

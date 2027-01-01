@@ -4,6 +4,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QRadioButton, QWidget)
 
+from ...i18n import tr
 from ...core import protocol as P
 from ..widgets import Card, ColorButton, LabeledSlider, Swatch
 from .base import PageBase
@@ -22,10 +23,10 @@ class LightPage(PageBase):
         row = QHBoxLayout()
         row.setSpacing(14)
 
-        lb = Card("Işık çubuğu")
+        lb = Card(tr("Işık çubuğu"))
         self.mode_group = QButtonGroup(self)
-        modes = [("static", "Sabit renk"), ("battery", "Pil seviyesi (yeşil → kırmızı)"),
-                 ("rainbow", "Gökkuşağı"), ("off", "Kapalı")]
+        modes = [("static", tr("Sabit renk")), ("battery", tr("Pil seviyesi (yeşil → kırmızı)")),
+                 ("rainbow", tr("Gökkuşağı")), ("off", tr("Kapalı"))]
         self.mode_radios = {}
         for key, label in modes:
             r = QRadioButton(label)
@@ -37,7 +38,7 @@ class LightPage(PageBase):
         crow = QHBoxLayout()
         self.color_btn = ColorButton()
         self.color_btn.colorChanged.connect(self._color_picked)
-        crow.addWidget(QLabel("Renk"))
+        crow.addWidget(QLabel(tr("Renk")))
         crow.addWidget(self.color_btn)
         sw = QHBoxLayout()
         sw.setSpacing(6)
@@ -49,19 +50,19 @@ class LightPage(PageBase):
         crow.addLayout(sw, 1)
         lb.add_layout(crow)
 
-        self.sl_r = LabeledSlider("Kırmızı", 0, 255, 0)
-        self.sl_g = LabeledSlider("Yeşil", 0, 255, 110)
-        self.sl_b = LabeledSlider("Mavi", 0, 255, 255)
+        self.sl_r = LabeledSlider(tr("Kırmızı"), 0, 255, 0)
+        self.sl_g = LabeledSlider(tr("Yeşil"), 0, 255, 110)
+        self.sl_b = LabeledSlider(tr("Mavi"), 0, 255, 255)
         for s in (self.sl_r, self.sl_g, self.sl_b):
             s.valueChanged.connect(self._rgb_changed)
             lb.add(s)
-        self.sl_speed = LabeledSlider("Gökkuşağı hızı", 1, 100, 50)
+        self.sl_speed = LabeledSlider(tr("Gökkuşağı hızı"), 1, 100, 50)
         self.sl_speed.valueChanged.connect(self._speed_changed)
         lb.add(self.sl_speed)
         brow = QHBoxLayout()
-        brow.addWidget(QLabel("Parlaklık"))
+        brow.addWidget(QLabel(tr("Parlaklık")))
         self.cb_bright = QComboBox()
-        self.cb_bright.addItems(["Yüksek", "Orta", "Düşük"])
+        self.cb_bright.addItems([tr("Yüksek"), tr("Orta"), tr("Düşük")])
         self.cb_bright.currentIndexChanged.connect(self._bright_changed)
         brow.addWidget(self.cb_bright)
         brow.addStretch(1)
@@ -74,7 +75,7 @@ class LightPage(PageBase):
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(14)
 
-        pl = Card("Oyuncu LED'leri")
+        pl = Card(tr("Oyuncu LED'leri"))
         g = QGridLayout()
         self.led_checks = []
         for i in range(5):
@@ -85,28 +86,28 @@ class LightPage(PageBase):
             g.addWidget(c, 0, i)
         pl.add_layout(g)
         prow = QHBoxLayout()
-        for n, label in [(0, "Kapalı"), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "Hepsi")]:
+        for n, label in [(0, tr("Kapalı")), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, tr("Hepsi"))]:
             b = QPushButton(label)
             b.setObjectName("preset")
             b.clicked.connect(lambda _=False, k=n: self._set_leds(P.PLAYER_LED_PATTERNS[k]))
             prow.addWidget(b)
         prow.addStretch(1)
         pl.add_layout(prow)
-        self.cb_fade = QCheckBox("Yumuşak geçiş (fade)")
+        self.cb_fade = QCheckBox(tr("Yumuşak geçiş (fade)"))
         self.cb_fade.toggled.connect(self._fade_changed)
         pl.add(self.cb_fade)
         rl.addWidget(pl)
 
-        mic = Card("Mikrofon")
+        mic = Card(tr("Mikrofon"))
         mrow = QHBoxLayout()
-        mrow.addWidget(QLabel("Mikrofon LED'i"))
+        mrow.addWidget(QLabel(tr("Mikrofon LED'i")))
         self.cb_mic_led = QComboBox()
-        self.cb_mic_led.addItems(["Kapalı", "Açık", "Yanıp sönen"])
+        self.cb_mic_led.addItems([tr("Kapalı"), tr("Açık"), tr("Yanıp sönen")])
         self.cb_mic_led.currentIndexChanged.connect(self._mic_led_changed)
         mrow.addWidget(self.cb_mic_led)
         mrow.addStretch(1)
         mic.add_layout(mrow)
-        self.cb_mic_mute = QCheckBox("Mikrofonu sustur")
+        self.cb_mic_mute = QCheckBox(tr("Mikrofonu sustur"))
         self.cb_mic_mute.toggled.connect(self._mic_mute_changed)
         mic.add(self.cb_mic_mute)
         rl.addWidget(mic)
